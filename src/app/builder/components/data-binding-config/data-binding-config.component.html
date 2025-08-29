@@ -1,0 +1,190 @@
+<div class="data-binding-config">
+  <!-- Header -->
+  <div class="binding-header">
+    <h6 class="binding-title">
+      <i class="fas fa-link me-2"></i>
+      Data Bindings
+      <span class="badge bg-primary ms-2">{{ getActiveBindingCount() }}/{{ getBindingCount() }}</span>
+    </h6>
+    <div class="binding-actions">
+      <button class="btn btn-sm btn-outline-primary" (click)="showCreateForm = !showCreateForm">
+        <i class="fas fa-plus me-1"></i>
+        {{ showCreateForm ? 'Cancel' : 'New Binding' }}
+      </button>
+      <button class="btn btn-sm btn-outline-secondary" (click)="exportBindings()">
+        <i class="fas fa-download me-1"></i>
+        Export
+      </button>
+      <label class="btn btn-sm btn-outline-info mb-0">
+        <i class="fas fa-upload me-1"></i>
+        Import
+        <input type="file" accept=".json" (change)="importBindings($event)" style="display: none;">
+      </label>
+      <button class="btn btn-sm btn-outline-danger" (click)="clearAllBindings()">
+        <i class="fas fa-trash me-1"></i>
+        Clear All
+      </button>
+    </div>
+  </div>
+
+  <!-- Create New Binding Form -->
+  <div class="binding-form" *ngIf="showCreateForm">
+    <div class="card">
+      <div class="card-body">
+        <h6 class="card-title">Create New Data Binding</h6>
+        <div class="row">
+          <!-- Source Widget -->
+          <div class="col-md-6">
+            <div class="form-group mb-3">
+              <label class="form-label">Source Widget</label>
+              <select class="form-select" [(ngModel)]="newBinding.sourceWidgetId">
+                <option value="">Select source widget...</option>
+                <option *ngFor="let widget of availableWidgets" [value]="widget.id">
+                  {{ widget.label }} ({{ widget.category }})
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Target Widget -->
+          <div class="col-md-6">
+            <div class="form-group mb-3">
+              <label class="form-label">Target Widget</label>
+              <select class="form-select" [(ngModel)]="newBinding.targetWidgetId">
+                <option value="">Select target widget...</option>
+                <option *ngFor="let widget of availableWidgets" [value]="widget.id">
+                  {{ widget.label }} ({{ widget.category }})
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <!-- Source Property -->
+          <div class="col-md-6">
+            <div class="form-group mb-3">
+              <label class="form-label">Source Property</label>
+              <select class="form-select" [(ngModel)]="newBinding.sourceProperty">
+                <option *ngFor="let prop of getAvailableSourceProperties(newBinding.sourceWidgetId)" [value]="prop">
+                  {{ prop }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Target Property -->
+          <div class="col-md-6">
+            <div class="form-group mb-3">
+              <label class="form-label">Target Property</label>
+              <select class="form-select" [(ngModel)]="newBinding.targetProperty">
+                <option *ngFor="let prop of getAvailableTargetProperties(newBinding.targetWidgetId)" [value]="prop">
+                  {{ prop }}
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Transformation -->
+        <div class="form-group mb-3">
+          <label class="form-label">Data Transformation</label>
+          <select class="form-select" [(ngModel)]="newBinding.transformation">
+            <option *ngFor="let trans of availableTransformations" [value]="trans.value">
+              {{ trans.label }} - {{ trans.description }}
+            </option>
+          </select>
+        </div>
+
+        <!-- Create Button -->
+        <div class="text-end">
+          <button class="btn btn-primary" 
+                  [disabled]="!newBinding.sourceWidgetId || !newBinding.targetWidgetId"
+                  (click)="createBinding()">
+            <i class="fas fa-link me-1"></i>
+            Create Binding
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Current Bindings -->
+  <div class="bindings-list" *ngIf="currentBindings.length > 0">
+    <div class="card">
+      <div class="card-body">
+        <h6 class="card-title">Active Bindings</h6>
+        <div class="binding-item" *ngFor="let binding of currentBindings">
+          <div class="binding-info">
+            <div class="binding-description">
+              <i class="fas fa-arrow-right text-primary me-2"></i>
+              {{ getBindingDescription(binding) }}
+            </div>
+            <div class="binding-details">
+              <small class="text-muted">
+                {{ binding.sourceProperty }} → {{ binding.targetProperty }}
+                <span *ngIf="binding.transformation" class="badge bg-info ms-1">
+                  {{ binding.transformation }}
+                </span>
+              </small>
+            </div>
+          </div>
+          <div class="binding-controls">
+            <button class="btn btn-sm" 
+                    [class]="binding.active ? 'btn-success' : 'btn-secondary'"
+                    (click)="toggleBinding(binding)"
+                    [title]="binding.active ? 'Active' : 'Inactive'">
+              <i class="fas" [class]="binding.active ? 'fa-toggle-on' : 'fa-toggle-off'"></i>
+            </button>
+            <button class="btn btn-sm btn-outline-danger" 
+                    (click)="removeBinding(binding.id)"
+                    title="Remove binding">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Flow Visualization -->
+  <div class="data-flow" *ngIf="dataFlow.length > 0">
+    <div class="card">
+      <div class="card-body">
+        <h6 class="card-title">Data Flow</h6>
+        <div class="flow-item" *ngFor="let flow of dataFlow">
+          <div class="flow-source">
+            <i class="fas fa-database text-primary me-2"></i>
+            <strong>{{ getWidgetLabel(flow.sourceWidget) }}</strong>
+            <span class="badge bg-secondary ms-1">{{ flow.dataType }}</span>
+          </div>
+          <div class="flow-arrows">
+            <i class="fas fa-arrow-down text-muted"></i>
+            <span class="flow-count">{{ flow.targetWidgets.length }} target(s)</span>
+          </div>
+          <div class="flow-targets">
+            <span class="badge bg-light text-dark me-1" 
+                  *ngFor="let targetId of flow.targetWidgets">
+              {{ getWidgetLabel(targetId) }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty State -->
+  <div class="empty-state" *ngIf="currentBindings.length === 0 && !showCreateForm">
+    <div class="text-center py-4">
+      <i class="fas fa-link text-muted mb-3" style="font-size: 3rem;"></i>
+      <h6 class="text-muted">No Data Bindings</h6>
+      <p class="text-muted small">
+        Create data bindings to connect widgets and enable interactive dashboards.
+      </p>
+      <button class="btn btn-primary btn-sm" (click)="showCreateForm = true">
+        <i class="fas fa-plus me-1"></i>
+        Create First Binding
+      </button>
+    </div>
+  </div>
+</div>

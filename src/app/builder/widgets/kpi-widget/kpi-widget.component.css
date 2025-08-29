@@ -1,0 +1,175 @@
+.kpi-widget {
+  border: 2px solid;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.kpi-widget:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Icon Styling */
+.kpi-icon-left,
+.kpi-icon-right,
+.kpi-icon-top,
+.kpi-icon-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+}
+
+.kpi-icon-left:hover,
+.kpi-icon-right:hover,
+.kpi-icon-top:hover,
+.kpi-icon-bottom:hover {
+  transform: scale(1.1);
+}
+
+/* Main Content Styling */
+.kpi-main {
+  min-width: 0;
+}
+
+.kpi-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  opacity: 0.8;
+}
+
+.kpi-value {
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0.5rem 0;
+}
+
+/* Trend Indicator */
+.kpi-trend {
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+  border-radius: 12px;
+  background-color: rgba(0, 0, 0, 0.05);
+  display: inline-flex;
+  align-items: center;
+}
+
+.trend-value {
+  font-size: 0.75rem;
+}
+
+/* Threshold Styling */
+.kpi-threshold-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+}
+
+.threshold-bar {
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.threshold-fill {
+  height: 100%;
+  width: 100%;
+  transition: all 0.5s ease;
+}
+
+/* Threshold Color Classes */
+.threshold-good .threshold-fill {
+  background-color: #28a745;
+}
+
+.threshold-warning .threshold-fill {
+  background-color: #ffc107;
+}
+
+.threshold-critical .threshold-fill {
+  background-color: #dc3545;
+}
+
+/* Threshold Widget States */
+.threshold-good {
+  border-color: #28a745 !important;
+  background-color: rgba(40, 167, 69, 0.05) !important;
+}
+
+.threshold-warning {
+  border-color: #ffc107 !important;
+  background-color: rgba(255, 193, 7, 0.05) !important;
+}
+
+.threshold-critical {
+  border-color: #dc3545 !important;
+  background-color: rgba(220, 53, 69, 0.05) !important;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .kpi-value {
+    font-size: 2rem;
+  }
+  
+  .kpi-title {
+    font-size: 0.75rem;
+  }
+  
+  .kpi-trend {
+    font-size: 0.75rem;
+  }
+}
+
+/* Icon Size Variations */
+.kpi-widget[data-icon-size="small"] .kpi-icon-left i,
+.kpi-widget[data-icon-size="small"] .kpi-icon-right i,
+.kpi-widget[data-icon-size="small"] .kpi-icon-top i,
+.kpi-widget[data-icon-size="small"] .kpi-icon-bottom i {
+  font-size: 16px !important;
+}
+
+.kpi-widget[data-icon-size="large"] .kpi-icon-left i,
+.kpi-widget[data-icon-size="large"] .kpi-icon-right i,
+.kpi-widget[data-icon-size="large"] .kpi-icon-top i,
+.kpi-widget[data-icon-size="large"] .kpi-icon-bottom i {
+  font-size: 32px !important;
+}
+
+/* Animation for trend changes */
+.kpi-trend {
+  animation: fadeInUp 0.3s ease-out;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Hover effects for interactive elements */
+.kpi-widget:hover .kpi-icon-left i,
+.kpi-widget:hover .kpi-icon-right i,
+.kpi-widget:hover .kpi-icon-top i,
+.kpi-widget:hover .kpi-icon-bottom i {
+  filter: brightness(1.1);
+}
+
+/* Focus states for accessibility */
+.kpi-widget:focus-within {
+  outline: 2px solid #007bff;
+  outline-offset: 2px;
+}

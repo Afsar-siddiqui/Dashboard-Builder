@@ -1,0 +1,353 @@
+.data-binding-config {
+  padding: 1rem;
+  background: #f8f9fa;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+/* Header Styles */
+.binding-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #dee2e6;
+}
+
+.binding-title {
+  margin: 0;
+  color: #495057;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+}
+
+.binding-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.binding-actions .btn {
+  font-size: 0.875rem;
+  padding: 0.375rem 0.75rem;
+}
+
+/* Form Styles */
+.binding-form {
+  margin-bottom: 1.5rem;
+}
+
+.binding-form .card {
+  border: 1px solid #dee2e6;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.binding-form .card-title {
+  color: #495057;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+.form-group label {
+  font-weight: 500;
+  color: #495057;
+  margin-bottom: 0.5rem;
+}
+
+.form-select {
+  border-color: #ced4da;
+  border-radius: 6px;
+}
+
+.form-select:focus {
+  border-color: #80bdff;
+  box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+}
+
+/* Bindings List Styles */
+.bindings-list {
+  margin-bottom: 1.5rem;
+}
+
+.bindings-list .card {
+  border: 1px solid #dee2e6;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.bindings-list .card-title {
+  color: #495057;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+.binding-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  margin-bottom: 0.75rem;
+  background: white;
+  transition: all 0.2s ease;
+}
+
+.binding-item:last-child {
+  margin-bottom: 0;
+}
+
+.binding-item:hover {
+  border-color: #007bff;
+  box-shadow: 0 2px 8px rgba(0, 123, 255, 0.15);
+}
+
+.binding-info {
+  flex: 1;
+}
+
+.binding-description {
+  font-weight: 500;
+  color: #495057;
+  margin-bottom: 0.25rem;
+}
+
+.binding-details {
+  font-size: 0.875rem;
+}
+
+.binding-controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.binding-controls .btn {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+/* Data Flow Styles */
+.data-flow {
+  margin-bottom: 1.5rem;
+}
+
+.data-flow .card {
+  border: 1px solid #dee2e6;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.data-flow .card-title {
+  color: #495057;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+.flow-item {
+  padding: 0.75rem;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  margin-bottom: 0.75rem;
+  background: white;
+}
+
+.flow-item:last-child {
+  margin-bottom: 0;
+}
+
+.flow-source {
+  display: flex;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.flow-source strong {
+  color: #495057;
+  margin-right: 0.5rem;
+}
+
+.flow-arrows {
+  text-align: center;
+  margin: 0.5rem 0;
+  color: #6c757d;
+}
+
+.flow-count {
+  font-size: 0.875rem;
+  margin-left: 0.5rem;
+}
+
+.flow-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.flow-targets .badge {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+}
+
+/* Empty State Styles */
+.empty-state {
+  text-align: center;
+  padding: 2rem;
+  background: white;
+  border: 2px dashed #dee2e6;
+  border-radius: 8px;
+}
+
+.empty-state i {
+  color: #adb5bd;
+  margin-bottom: 1rem;
+}
+
+.empty-state h6 {
+  color: #6c757d;
+  margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+  color: #adb5bd;
+  margin-bottom: 1rem;
+}
+
+/* Status Classes */
+.binding-active {
+  border-left: 4px solid #28a745;
+}
+
+.binding-inactive {
+  border-left: 4px solid #6c757d;
+  opacity: 0.7;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .binding-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  
+  .binding-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  
+  .binding-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  
+  .binding-controls {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  
+  .flow-item {
+    text-align: center;
+  }
+  
+  .flow-source {
+    justify-content: center;
+  }
+  
+  .flow-targets {
+    justify-content: center;
+  }
+}
+
+/* Animation Classes */
+.binding-form {
+  animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.binding-item {
+  animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Hover Effects */
+.btn:hover {
+  transform: translateY(-1px);
+  transition: transform 0.2s ease;
+}
+
+.binding-item:hover {
+  transform: translateY(-2px);
+  transition: transform 0.2s ease;
+}
+
+/* Focus States */
+.btn:focus,
+.form-select:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+}
+
+/* Loading States */
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Success/Error States */
+.binding-item.binding-active {
+  border-left-color: #28a745;
+}
+
+.binding-item.binding-inactive {
+  border-left-color: #6c757d;
+}
+
+/* Badge Styles */
+.badge {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+}
+
+.badge.bg-primary {
+  background-color: #007bff !important;
+}
+
+.badge.bg-secondary {
+  background-color: #6c757d !important;
+}
+
+.badge.bg-info {
+  background-color: #17a2b8 !important;
+}
+
+.badge.bg-success {
+  background-color: #28a745 !important;
+}
+
+.badge.bg-light {
+  background-color: #f8f9fa !important;
+  color: #495057 !important;
+}

@@ -1,0 +1,317 @@
+<div class="ai-assistant" [class.sidebar-mode]="showAsSidebar">
+  <!-- Header -->
+  <div class="ai-header">
+    <div class="ai-title">
+      <i class="fas fa-robot text-primary me-2"></i>
+      <h5 class="mb-0">AI Assistant</h5>
+    </div>
+    <div class="ai-actions">
+      <button class="btn btn-sm btn-outline-primary" 
+              (click)="analyzeDashboard()" 
+              [disabled]="isAnalyzing">
+        <i class="fas fa-brain me-1"></i>
+        {{ isAnalyzing ? 'Analyzing...' : 'Analyze' }}
+      </button>
+      <button class="btn btn-sm btn-outline-secondary" 
+              (click)="clearAll()"
+              [disabled]="recommendations.length === 0 && suggestions.length === 0">
+        <i class="fas fa-trash me-1"></i>
+        Clear
+      </button>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div class="ai-loading" *ngIf="isAnalyzing">
+    <div class="text-center py-4">
+      <div class="spinner-border text-primary mb-3" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+      <p class="text-muted mb-0">AI is analyzing your dashboard...</p>
+    </div>
+  </div>
+
+  <!-- Content Tabs -->
+  <div class="ai-content" *ngIf="!isAnalyzing">
+    <!-- Tab Navigation -->
+    <ul class="nav nav-tabs nav-fill mb-3" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" 
+                [class.active]="activeTab === 'recommendations'"
+                (click)="setActiveTab('recommendations')"
+                type="button">
+          <i class="fas fa-lightbulb me-1"></i>
+          Recommendations
+          <span class="badge bg-primary ms-1" *ngIf="recommendations.length > 0">
+            {{ recommendations.length }}
+          </span>
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" 
+                [class.active]="activeTab === 'suggestions'"
+                (click)="setActiveTab('suggestions')"
+                type="button">
+          <i class="fas fa-tools me-1"></i>
+          Suggestions
+          <span class="badge bg-warning ms-1" *ngIf="suggestions.length > 0">
+            {{ suggestions.length }}
+          </span>
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" 
+                [class.active]="activeTab === 'smart-layouts'"
+                (click)="setActiveTab('smart-layouts')"
+                type="button">
+          <i class="fas fa-th-large me-1"></i>
+          Smart Layouts
+        </button>
+      </li>
+    </ul>
+
+    <!-- Tab Content -->
+    <div class="tab-content">
+      <!-- Recommendations Tab -->
+             <div class="tab-pane fade" 
+            [class.show]="activeTab === 'recommendations'"
+            [class.active]="activeTab === 'recommendations'"
+            role="tabpanel">
+        
+        <!-- Empty State -->
+        <div class="empty-state" *ngIf="recommendations.length === 0">
+          <div class="text-center py-4">
+            <i class="fas fa-lightbulb text-muted mb-3" style="font-size: 2rem;"></i>
+            <h6 class="text-muted">No Recommendations Yet</h6>
+            <p class="text-muted small">
+              Click "Analyze" to get AI-powered recommendations for your dashboard.
+            </p>
+          </div>
+        </div>
+
+        <!-- Recommendations List -->
+        <div class="recommendations-list" *ngIf="recommendations.length > 0">
+          <div class="recommendation-item" *ngFor="let rec of recommendations">
+            <div class="recommendation-header">
+              <div class="recommendation-type">
+                <span class="badge" [ngClass]="{
+                  'bg-primary': rec.type === 'widget',
+                  'bg-success': rec.type === 'layout',
+                  'bg-info': rec.type === 'theme',
+                  'bg-warning': rec.type === 'data',
+                  'bg-secondary': rec.type === 'insight'
+                }">
+                  {{ rec.type | titlecase }}
+                </span>
+                <span class="priority-badge" [ngClass]="getPriorityColor(rec.priority)">
+                  {{ rec.priority | titlecase }}
+                </span>
+              </div>
+              <div class="confidence-score">
+                <small class="text-muted">{{ getConfidencePercentage(rec.confidence) }}</small>
+              </div>
+            </div>
+            
+            <h6 class="recommendation-title">{{ rec.title }}</h6>
+            <p class="recommendation-description">{{ rec.description }}</p>
+            
+            <div class="recommendation-actions">
+              <button class="btn btn-sm btn-primary" 
+                      (click)="applyRecommendation(rec)">
+                <i class="fas fa-magic me-1"></i>
+                Apply
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Suggestions Tab -->
+             <div class="tab-pane fade" 
+            [class.show]="activeTab === 'suggestions'"
+            [class.active]="activeTab === 'suggestions'"
+            role="tabpanel">
+        
+        <!-- Empty State -->
+        <div class="empty-state" *ngIf="suggestions.length === 0">
+          <div class="text-center py-4">
+            <i class="fas fa-tools text-muted mb-3" style="font-size: 2rem;"></i>
+            <h6 class="text-muted">No Suggestions Yet</h6>
+            <p class="text-muted small">
+              Click "Analyze" to get AI-powered suggestions for improving your dashboard.
+            </p>
+          </div>
+        </div>
+
+        <!-- Suggestions List -->
+        <div class="suggestions-list" *ngIf="suggestions.length > 0">
+          <div class="suggestion-item" *ngFor="let sug of suggestions">
+            <div class="suggestion-header">
+              <div class="suggestion-category">
+                <span class="badge" [ngClass]="{
+                  'bg-danger': sug.category === 'performance',
+                  'bg-warning': sug.category === 'usability',
+                  'bg-info': sug.category === 'design',
+                  'bg-success': sug.category === 'data',
+                  'bg-secondary': sug.category === 'accessibility'
+                }">
+                  {{ sug.category | titlecase }}
+                </span>
+              </div>
+              <div class="suggestion-metrics">
+                <span class="impact-badge me-2" [ngClass]="getImpactColor(sug.impact)">
+                  Impact: {{ sug.impact | titlecase }}
+                </span>
+                <span class="implementation-badge" [ngClass]="getImplementationColor(sug.implementation)">
+                  {{ sug.implementation | titlecase }}
+                </span>
+              </div>
+            </div>
+            
+            <h6 class="suggestion-title">{{ sug.title }}</h6>
+            <p class="suggestion-description">{{ sug.description }}</p>
+            
+            <div class="suggestion-meta">
+              <small class="text-muted">
+                <i class="fas fa-clock me-1"></i>
+                Estimated time: {{ sug.estimatedTime }}
+              </small>
+            </div>
+            
+            <div class="suggestion-actions">
+              <button class="btn btn-sm btn-outline-primary" 
+                      (click)="applySuggestion(sug)">
+                <i class="fas fa-check me-1"></i>
+                Apply
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Smart Layouts Tab -->
+             <div class="tab-pane fade" 
+            [class.show]="activeTab === 'smart-layouts'"
+            [class.active]="activeTab === 'smart-layouts'"
+            role="tabpanel">
+        
+        <!-- Smart Layout Form -->
+        <div class="smart-layout-form mb-4" *ngIf="showSmartLayoutForm">
+          <div class="card">
+            <div class="card-body">
+              <h6 class="card-title">Generate Custom Smart Layout</h6>
+              
+              <div class="row">
+                <div class="col-md-6">
+                  <div class="form-group mb-3">
+                    <label class="form-label">Use Case Description</label>
+                    <textarea class="form-control" 
+                              rows="3" 
+                              [(ngModel)]="smartLayoutForm.useCase"
+                              placeholder="Describe what you want to achieve with this dashboard..."></textarea>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="form-group mb-3">
+                    <label class="form-label">Number of Widgets</label>
+                    <input type="number" 
+                           class="form-control" 
+                           [(ngModel)]="smartLayoutForm.widgetCount"
+                           min="1" 
+                           max="20"
+                           placeholder="How many widgets do you need?">
+                  </div>
+                  <div class="form-group mb-3">
+                    <label class="form-label">Complexity Preference</label>
+                    <select class="form-select" [(ngModel)]="smartLayoutForm.complexity">
+                      <option value="simple">Simple</option>
+                      <option value="moderate">Moderate</option>
+                      <option value="complex">Complex</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="text-end">
+                <button class="btn btn-secondary me-2" 
+                        (click)="showSmartLayoutForm = false">
+                  Cancel
+                </button>
+                <button class="btn btn-primary" 
+                        (click)="generateCustomSmartLayout()">
+                  <i class="fas fa-magic me-1"></i>
+                  Generate Layout
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Smart Layout Actions -->
+        <div class="smart-layout-actions mb-4">
+          <div class="row">
+            <div class="col-md-6">
+              <button class="btn btn-outline-primary w-100" 
+                      (click)="showSmartLayoutForm = !showSmartLayoutForm">
+                <i class="fas fa-plus me-1"></i>
+                {{ showSmartLayoutForm ? 'Hide Form' : 'Custom Layout' }}
+              </button>
+            </div>
+            <div class="col-md-6">
+              <button class="btn btn-outline-success w-100" 
+                      (click)="autoArrangeWidgets()">
+                <i class="fas fa-magic me-1"></i>
+                Auto-arrange
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Predefined Smart Layouts -->
+        <div class="smart-layouts-grid">
+          <div class="smart-layout-card" *ngFor="let layout of smartLayouts">
+            <div class="layout-header">
+              <h6 class="layout-name">{{ layout.name }}</h6>
+              <span class="complexity-badge" [ngClass]="{
+                'bg-success': layout.complexity === 'simple',
+                'bg-warning': layout.complexity === 'moderate',
+                'bg-danger': layout.complexity === 'complex'
+              }">
+                {{ layout.complexity | titlecase }}
+              </span>
+            </div>
+            
+            <p class="layout-description">{{ layout.description }}</p>
+            
+            <div class="layout-preview">
+              <div class="grid-preview" 
+                   [style.grid-template-columns]="'repeat(24, 1fr)'">
+                <div class="grid-cell" 
+                     *ngFor="let pos of layout.gridLayout"
+                     [style.grid-column]="(pos.x + 1) + ' / span ' + pos.cols"
+                     [style.grid-row]="(pos.y + 1) + ' / span ' + pos.rows">
+                  <i class="fas fa-square"></i>
+                </div>
+              </div>
+            </div>
+            
+            <div class="layout-widgets">
+              <small class="text-muted">
+                <i class="fas fa-th-large me-1"></i>
+                {{ layout.recommendedWidgets.length }} widgets
+              </small>
+            </div>
+            
+            <div class="layout-actions">
+              <button class="btn btn-sm btn-primary w-100" 
+                      (click)="applySmartLayout(layout)">
+                <i class="fas fa-check me-1"></i>
+                Use Layout
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

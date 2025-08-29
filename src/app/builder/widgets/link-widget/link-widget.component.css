@@ -1,0 +1,156 @@
+.link-widget {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  transition: all 0.3s ease;
+  user-select: none;
+  cursor: pointer;
+}
+
+.link-widget:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+}
+
+.link-widget:active {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+
+/* Icon */
+.link-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 80px;
+  height: 80px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+}
+
+.link-icon i {
+  font-size: 2.5rem;
+  animation: pulse 2s infinite;
+}
+
+/* Title */
+.link-title {
+  font-weight: 600;
+  margin: 0;
+  line-height: 1.2;
+  font-size: 1.25rem;
+}
+
+/* Description */
+.link-description p {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  margin: 0;
+  opacity: 0.8;
+  max-width: 200px;
+}
+
+/* Hover Effect Overlay */
+.link-hover-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: all 0.3s ease;
+  pointer-events: none;
+}
+
+.link-widget:hover .link-hover-overlay {
+  opacity: 1;
+}
+
+.hover-content {
+  text-align: center;
+  color: white;
+  font-weight: 500;
+}
+
+.hover-content i {
+  color: #007bff;
+  margin-bottom: 0.5rem;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .link-widget {
+    border-radius: 6px;
+  }
+  
+  .link-header {
+    padding: 1rem !important;
+  }
+  
+  .link-icon {
+    width: 50px;
+    height: 50px;
+  }
+  
+  .link-title {
+    font-size: 1rem;
+  }
+  
+  .url-text {
+    font-size: 0.7rem;
+  }
+}
+
+/* Animation for link icon */
+.link-icon i {
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Focus states for accessibility */
+.link-widget:focus {
+  outline: 2px solid #007bff;
+  outline-offset: 2px;
+}
+
+/* Loading state */
+.link-widget.loading {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.link-widget.loading::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 2px solid #f3f3f3;
+  border-top: 2px solid #007bff;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+} 

@@ -1,0 +1,674 @@
+<div class="template-library">
+  <!-- Header -->
+  <div class="library-header">
+    <div class="header-content">
+      <h4 class="library-title">
+        <i class="fas fa-th-large me-2"></i>
+        Dashboard Templates
+      </h4>
+      <p class="library-subtitle">
+        Choose from pre-built templates or create your own
+      </p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-primary" (click)="showCreateForm = !showCreateForm">
+        <i class="fas fa-plus me-1"></i>
+        {{ showCreateForm ? 'Cancel' : 'Create Template' }}
+      </button>
+      <label class="btn btn-outline-secondary mb-0">
+        <i class="fas fa-upload me-1"></i>
+        Import Template
+        <input type="file" accept=".json" (change)="importTemplate($event)" style="display: none;">
+      </label>
+    </div>
+  </div>
+
+  <!-- Message Display System -->
+  <div class="message-container" *ngIf="currentMessage">
+    <div class="alert" [ngClass]="{
+      'alert-success': currentMessage.type === 'success',
+      'alert-danger': currentMessage.type === 'error',
+      'alert-info': currentMessage.type === 'info'
+    }">
+      <div class="d-flex align-items-center">
+        <i class="fas me-2" [ngClass]="{
+          'fa-check-circle': currentMessage.type === 'success',
+          'fa-exclamation-circle': currentMessage.type === 'error',
+          'fa-info-circle': currentMessage.type === 'info'
+        }"></i>
+        <div>
+          <strong>{{ currentMessage.text }}</strong>
+          <div *ngIf="currentMessage.details" class="text-muted small mt-1">
+            {{ currentMessage.details }}
+          </div>
+        </div>
+        <button type="button" class="btn-close ms-auto" (click)="currentMessage = null"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Custom Template Form -->
+  <div class="create-template-form" *ngIf="showCreateForm">
+    <div class="card">
+      <div class="card-body">
+        <h6 class="card-title">Create Custom Template</h6>
+        <div class="row">
+          <div class="col-md-6">
+            <div class="form-group mb-3">
+              <label class="form-label">Template Name</label>
+              <input type="text" class="form-control" [(ngModel)]="customTemplate.name" 
+                     placeholder="Enter template name">
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-group mb-3">
+              <label class="form-label">Category</label>
+              <select class="form-select" [(ngModel)]="customTemplate.category">
+                <option value="custom">Custom</option>
+                <option value="sales">Sales</option>
+                <option value="analytics">Analytics</option>
+                <option value="operations">Operations</option>
+                <option value="finance">Finance</option>
+                <option value="marketing">Marketing</option>
+                <option value="hr">HR</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="form-group mb-3">
+          <label class="form-label">Description</label>
+          <textarea class="form-control" rows="3" [(ngModel)]="customTemplate.description" 
+                    placeholder="Describe your template"></textarea>
+        </div>
+        <div class="text-end">
+          <button class="btn btn-primary" (click)="createCustomTemplate()" [disabled]="isCreating">
+            <i class="fas fa-spinner fa-spin me-1" *ngIf="isCreating"></i>
+            <i class="fas fa-save me-1" *ngIf="!isCreating"></i>
+            {{ isCreating ? 'Creating...' : 'Create Template' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Enhanced Search and Filters -->
+  <div class="search-filters">
+    <div class="card">
+      <div class="card-body">
+        <div class="row g-3">
+          <!-- Basic Search -->
+          <div class="col-md-6">
+            <div class="search-box">
+              <label class="form-label">Search Templates</label>
+              <div class="input-group">
+                <span class="input-group-text">
+                  <i class="fas fa-search"></i>
+                </span>
+                <input type="text" class="form-control" [(ngModel)]="searchQuery" 
+                       (ngModelChange)="onSearchChange()" placeholder="Search by name, description...">
+                <button class="btn btn-outline-secondary" type="button" (click)="clearSearch()" 
+                        *ngIf="searchQuery">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Category Filter -->
+          <div class="col-md-6">
+            <div class="category-filter">
+              <label class="form-label">Category</label>
+              <select class="form-select" [(ngModel)]="selectedCategory" (change)="onCategoryChange($any($event.target).value)">
+                <option value="all">All Categories</option>
+                <option *ngFor="let category of categories" [value]="category">
+                  {{ category | titlecase }} ({{ getTemplateCountByCategory(category) }})
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Widget Type Filter -->
+          <div class="col-md-4">
+            <div class="widget-type-filter">
+              <label class="form-label">Widget Type</label>
+              <input type="text" class="form-control" [(ngModel)]="widgetTypeFilter" 
+                     (ngModelChange)="applyFilters()" placeholder="e.g., chart, table, kpi">
+            </div>
+          </div>
+
+          <!-- Complexity Filter -->
+          <div class="col-md-4">
+            <div class="complexity-filter">
+              <label class="form-label">Complexity</label>
+              <select class="form-select" [(ngModel)]="complexityFilter" (change)="applyFilters()">
+                <option value="all">All Complexity Levels</option>
+                <option value="simple">Simple (≤3 widgets)</option>
+                <option value="moderate">Moderate (4-8 widgets)</option>
+                <option value="complex">Complex (9+ widgets)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Widget Count Range -->
+          <div class="col-md-4">
+            <div class="widget-count-filter">
+              <label class="form-label">Widget Count Range</label>
+              <div class="input-group">
+                <input type="number" class="form-control" [(ngModel)]="minWidgets" 
+                       (ngModelChange)="applyFilters()" placeholder="Min" min="0">
+                <span class="input-group-text">to</span>
+                <input type="number" class="form-control" [(ngModel)]="maxWidgets" 
+                       (ngModelChange)="applyFilters()" placeholder="Max" min="0">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clear Filters Button -->
+        <div class="text-end mt-3">
+          <button class="btn btn-outline-secondary btn-sm" (click)="clearSearch()">
+            <i class="fas fa-refresh me-1"></i>
+            Clear All Filters
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div class="loading-state text-center py-5" *ngIf="isLoading">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-3 text-muted">Loading templates...</p>
+  </div>
+
+  <!-- Favorites Section -->
+  <div class="templates-section" *ngIf="!isLoading && getFavoriteTemplates().length > 0">
+    <div class="section-header">
+      <h5 class="section-title">
+        <i class="fas fa-heart text-danger me-2"></i>
+        Favorite Templates
+        <span class="template-count">({{ getFavoriteTemplates().length }})</span>
+      </h5>
+    </div>
+    <div class="templates-grid">
+      <div class="template-card favorite" *ngFor="let template of getFavoriteTemplates()">
+        <div class="template-thumbnail">
+          <div class="thumbnail-placeholder">
+            <i class="fas fa-th-large"></i>
+          </div>
+          <div class="template-badge favorite">Favorite</div>
+          <button class="btn btn-sm btn-outline-danger favorite-btn" 
+                  (click)="toggleFavorite(template)" title="Remove from favorites">
+            <i class="fas fa-heart"></i>
+          </button>
+        </div>
+        <div class="template-info">
+          <h6 class="template-name">{{ template.name }}</h6>
+          <p class="template-description">{{ template.description }}</p>
+          <div class="template-meta">
+            <span class="category-badge" [style.background-color]="getCategoryColor(template.category)">
+              <i [class]="getCategoryIcon(template.category)"></i>
+              {{ template.category | titlecase }}
+            </span>
+            <span class="widget-count">{{ template.widgets.length || 0 }} widgets</span>
+            <span class="template-type-badge">
+              <i [class]="getTemplateTypeIcon(template)"></i>
+              {{ getTemplateTypeLabel(template) }}
+            </span>
+          </div>
+          <div class="template-stats" *ngIf="getTemplateStats(template)">
+            <small class="text-muted">
+              <i class="fas fa-clock me-1"></i>
+              ~{{ getTemplateStats(template).estimatedLoadTime }}ms load time
+            </small>
+          </div>
+        </div>
+        <div class="template-actions">
+          <button class="btn btn-sm btn-outline-primary" (click)="previewTemplate(template)">
+            <i class="fas fa-eye me-1"></i>
+            Preview
+          </button>
+          <button class="btn btn-sm btn-primary" (click)="applyTemplate(template)">
+            <i class="fas fa-check me-1"></i>
+            Use Template
+          </button>
+          <div class="dropdown" *ngIf="isCustomTemplate(template)">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" 
+                    type="button" data-bs-toggle="dropdown">
+              <i class="fas fa-ellipsis-v"></i>
+            </button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" (click)="exportTemplate(template)">
+                <i class="fas fa-download me-2"></i>Export
+              </a></li>
+              <li><a class="dropdown-item text-danger" href="#" (click)="deleteCustomTemplate(template)">
+                <i class="fas fa-trash me-2"></i>Delete
+              </a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Templates Section -->
+  <div class="templates-section" *ngIf="!isLoading && getRecentTemplates().length > 0">
+    <div class="section-header">
+      <h5 class="section-title">
+        <i class="fas fa-clock text-info me-2"></i>
+        Recently Used
+        <span class="template-count">({{ getRecentTemplates().length }})</span>
+      </h5>
+    </div>
+    <div class="templates-grid">
+      <div class="template-card recent" *ngFor="let template of getRecentTemplates()">
+        <div class="template-thumbnail">
+          <div class="thumbnail-placeholder">
+            <i class="fas fa-th-large"></i>
+          </div>
+          <div class="template-badge recent">Recent</div>
+          <button class="btn btn-sm btn-outline-warning favorite-btn" 
+                  (click)="toggleFavorite(template)" 
+                  [title]="isFavorite(template) ? 'Remove from favorites' : 'Add to favorites'">
+            <i class="fas" [ngClass]="isFavorite(template) ? 'fa-heart' : 'fa-heart-o'"></i>
+          </button>
+        </div>
+        <div class="template-info">
+          <h6 class="template-name">{{ template.name }}</h6>
+          <p class="template-description">{{ template.description }}</p>
+          <div class="template-meta">
+            <span class="category-badge" [style.background-color]="getCategoryColor(template.category)">
+              <i [class]="getCategoryIcon(template.category)"></i>
+              {{ template.category | titlecase }}
+            </span>
+            <span class="widget-count">{{ template.widgets.length || 0 }} widgets</span>
+            <span class="template-type-badge">
+              <i [class]="getTemplateTypeIcon(template)"></i>
+              {{ getTemplateTypeLabel(template) }}
+            </span>
+          </div>
+        </div>
+        <div class="template-actions">
+          <button class="btn btn-sm btn-outline-primary" (click)="previewTemplate(template)">
+            <i class="fas fa-eye me-1"></i>
+            Preview
+          </button>
+          <button class="btn btn-sm btn-primary" (click)="applyTemplate(template)">
+            <i class="fas fa-check me-1"></i>
+            Use Template
+          </button>
+          <div class="dropdown" *ngIf="isCustomTemplate(template)">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" 
+                    type="button" data-bs-toggle="dropdown">
+              <i class="fas fa-ellipsis-v"></i>
+            </button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" (click)="exportTemplate(template)">
+                <i class="fas fa-download me-2"></i>Export
+              </a></li>
+              <li><a class="dropdown-item text-danger" href="#" (click)="deleteCustomTemplate(template)">
+                <i class="fas fa-trash me-2"></i>Delete
+              </a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popular Templates Section -->
+  <div class="templates-section" *ngIf="!isLoading && getPopularTemplates().length > 0">
+    <div class="section-header">
+      <h5 class="section-title">
+        <i class="fas fa-star text-warning me-2"></i>
+        Popular Templates
+        <span class="template-count">({{ getPopularTemplates().length }})</span>
+      </h5>
+    </div>
+    <div class="templates-grid">
+      <div class="template-card popular" *ngFor="let template of getPopularTemplates()">
+        <div class="template-thumbnail">
+          <div class="thumbnail-placeholder">
+            <i class="fas fa-th-large"></i>
+          </div>
+          <div class="template-badge popular">Popular</div>
+          <button class="btn btn-sm btn-outline-warning favorite-btn" 
+                  (click)="toggleFavorite(template)" 
+                  [title]="isFavorite(template) ? 'Remove from favorites' : 'Add to favorites'">
+            <i class="fas" [ngClass]="isFavorite(template) ? 'fa-heart' : 'fa-heart-o'"></i>
+          </button>
+        </div>
+        <div class="template-info">
+          <h6 class="template-name">{{ template.name }}</h6>
+          <p class="template-description">{{ template.description }}</p>
+          <div class="template-meta">
+            <span class="category-badge" [style.background-color]="getCategoryColor(template.category)">
+              <i [class]="getCategoryIcon(template.category)"></i>
+              {{ template.category | titlecase }}
+            </span>
+            <span class="widget-count">{{ template.widgets.length || 0 }} widgets</span>
+            <span class="template-type-badge">
+              <i [class]="getTemplateTypeIcon(template)"></i>
+              {{ getTemplateTypeLabel(template) }}
+            </span>
+          </div>
+        </div>
+        <div class="template-actions">
+          <button class="btn btn-sm btn-outline-primary" (click)="previewTemplate(template)">
+            <i class="fas fa-eye me-1"></i>
+            Preview
+          </button>
+          <button class="btn btn-sm btn-primary" (click)="applyTemplate(template)">
+            <i class="fas fa-check me-1"></i>
+            Use Template
+          </button>
+          <div class="dropdown" *ngIf="isCustomTemplate(template)">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" 
+                    type="button" data-bs-toggle="dropdown">
+              <i class="fas fa-ellipsis-v"></i>
+            </button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" (click)="exportTemplate(template)">
+                <i class="fas fa-download me-2"></i>Export
+              </a></li>
+              <li><a class="dropdown-item text-danger" href="#" (click)="deleteCustomTemplate(template)">
+                <i class="fas fa-trash me-2"></i>Delete
+              </a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Templates Section -->
+  <div class="templates-section" *ngIf="!isLoading && getNewTemplates().length > 0">
+    <div class="section-header">
+      <h5 class="section-title">
+        <i class="fas fa-sparkles text-info me-2"></i>
+        New Templates
+        <span class="template-count">({{ getNewTemplates().length }})</span>
+      </h5>
+    </div>
+    <div class="templates-grid">
+      <div class="template-card new" *ngFor="let template of getNewTemplates()">
+        <div class="template-thumbnail">
+          <div class="thumbnail-placeholder">
+            <i class="fas fa-th-large"></i>
+          </div>
+          <div class="template-badge new">New</div>
+          <button class="btn btn-sm btn-outline-warning favorite-btn" 
+                  (click)="toggleFavorite(template)" 
+                  [title]="isFavorite(template) ? 'Remove from favorites' : 'Add to favorites'">
+            <i class="fas" [ngClass]="isFavorite(template) ? 'fa-heart' : 'fa-heart-o'"></i>
+          </button>
+        </div>
+        <div class="template-info">
+          <h6 class="template-name">{{ template.name }}</h6>
+          <p class="template-description">{{ template.description }}</p>
+          <div class="template-meta">
+            <span class="category-badge" [style.background-color]="getCategoryColor(template.category)">
+              <i [class]="getCategoryIcon(template.category)"></i>
+              {{ template.category | titlecase }}
+            </span>
+            <span class="widget-count">{{ template.widgets.length || 0 }} widgets</span>
+            <span class="template-type-badge">
+              <i [class]="getTemplateTypeIcon(template)"></i>
+              {{ getTemplateTypeLabel(template) }}
+            </span>
+          </div>
+        </div>
+        <div class="template-actions">
+          <button class="btn btn-sm btn-outline-primary" (click)="previewTemplate(template)">
+            <i class="fas fa-eye me-1"></i>
+            Preview
+          </button>
+          <button class="btn btn-sm btn-primary" (click)="applyTemplate(template)">
+            <i class="fas fa-check me-1"></i>
+            Use Template
+          </button>
+          <div class="dropdown" *ngIf="isCustomTemplate(template)">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" 
+                    type="button" data-bs-toggle="dropdown">
+              <i class="fas fa-ellipsis-v"></i>
+            </button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" (click)="exportTemplate(template)">
+                <i class="fas fa-download me-2"></i>Export
+              </a></li>
+              <li><a class="dropdown-item text-danger" href="#" (click)="deleteCustomTemplate(template)">
+                <i class="fas fa-trash me-2"></i>Delete
+              </a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- All Templates Section -->
+  <div class="templates-section" *ngIf="!isLoading">
+    <div class="section-header">
+      <h5 class="section-title">
+        <i class="fas fa-th-large me-2"></i>
+        All Templates
+        <span class="template-count">({{ filteredTemplates.length }})</span>
+      </h5>
+    </div>
+    
+    <!-- Empty State -->
+    <div class="empty-state" *ngIf="filteredTemplates.length === 0">
+      <div class="text-center py-5">
+        <i class="fas fa-search text-muted mb-3" style="font-size: 3rem;"></i>
+        <h6 class="text-muted">No Templates Found</h6>
+        <p class="text-muted">
+          Try adjusting your search or category filters.
+        </p>
+        <button class="btn btn-primary btn-sm" (click)="clearSearch()">
+          <i class="fas fa-refresh me-1"></i>
+          Clear Filters
+        </button>
+      </div>
+    </div>
+
+    <!-- Templates Grid -->
+    <div class="templates-grid" *ngIf="filteredTemplates.length > 0">
+      <div class="template-card" *ngFor="let template of filteredTemplates">
+        <div class="template-thumbnail">
+          <div class="thumbnail-placeholder">
+            <i class="fas fa-th-large"></i>
+          </div>
+          <div class="template-badge" *ngIf="template.isPopular">Popular</div>
+          <div class="template-badge" *ngIf="template.isNew">New</div>
+          <button class="btn btn-sm btn-outline-warning favorite-btn" 
+                  (click)="toggleFavorite(template)" 
+                  [title]="isFavorite(template) ? 'Remove from favorites' : 'Add to favorites'">
+            <i class="fas" [ngClass]="isFavorite(template) ? 'fa-heart' : 'fa-heart-o'"></i>
+          </button>
+        </div>
+        <div class="template-info">
+          <h6 class="template-name">{{ template.name }}</h6>
+          <p class="template-description">{{ template.description }}</p>
+          <div class="template-meta">
+            <span class="category-badge" [style.background-color]="getCategoryColor(template.category)">
+              <i [class]="getCategoryIcon(template.category)"></i>
+              {{ template.category | titlecase }}
+            </span>
+            <span class="widget-count">{{ template.widgets.length || 0 }} widgets</span>
+            <span class="template-type-badge">
+              <i [class]="getTemplateTypeIcon(template)"></i>
+              {{ getTemplateTypeLabel(template) }}
+            </span>
+          </div>
+          <div class="template-stats" *ngIf="getTemplateStats(template)">
+            <small class="text-muted">
+              <i class="fas fa-clock me-1"></i>
+              ~{{ getTemplateStats(template).estimatedLoadTime }}ms load time
+            </small>
+          </div>
+          <div class="template-tags" *ngIf="template.tags && template.tags.length > 0">
+            <span class="tag" *ngFor="let tag of template.tags.slice(0, 3)">{{ tag }}</span>
+            <span class="tag more" *ngIf="template.tags.length > 3">+{{ template.tags.length - 3 }}</span>
+          </div>
+        </div>
+        <div class="template-actions">
+          <button class="btn btn-sm btn-outline-primary" (click)="previewTemplate(template)">
+            <i class="fas fa-eye me-1"></i>
+            Preview
+          </button>
+          <button class="btn btn-sm btn-primary" (click)="applyTemplate(template)">
+            <i class="fas fa-check me-1"></i>
+            Use Template
+          </button>
+          <div class="dropdown" *ngIf="isCustomTemplate(template)">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" 
+                    type="button" data-bs-toggle="dropdown">
+              <i class="fas fa-ellipsis-v"></i>
+            </button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" (click)="exportTemplate(template)">
+                <i class="fas fa-download me-2"></i>Export
+              </a></li>
+              <li><a class="dropdown-item text-danger" href="#" (click)="deleteCustomTemplate(template)">
+                <i class="fas fa-trash me-2"></i>Delete
+              </a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Template Preview Modal -->
+<div class="modal fade" [class.show]="showPreview" [style.display]="showPreview ? 'block' : 'none'">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <i class="fas fa-eye me-2"></i>
+          {{ selectedTemplate?.name }}
+        </h5>
+        <button type="button" class="btn-close" (click)="closePreview()"></button>
+      </div>
+      <div class="modal-body" *ngIf="selectedTemplate">
+        <div class="template-preview">
+          <div class="preview-header">
+            <div class="preview-info">
+              <p class="preview-description">{{ selectedTemplate.description }}</p>
+              <div class="preview-meta">
+                <span class="category-badge" [style.background-color]="getCategoryColor(selectedTemplate.category)">
+                  <i [class]="getCategoryIcon(selectedTemplate.category)"></i>
+                  {{ selectedTemplate.category | titlecase }}
+                </span>
+                <span class="widget-count">{{ selectedTemplate.widgets.length || 0 }} widgets</span>
+                <span class="theme-badge">{{ selectedTemplate.theme | titlecase }} Theme</span>
+                <span class="template-type-badge">
+                  <i [class]="getTemplateTypeIcon(selectedTemplate)"></i>
+                  {{ getTemplateTypeLabel(selectedTemplate) }}
+                </span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Template Statistics -->
+          <div class="preview-stats" *ngIf="getTemplateStats(selectedTemplate)">
+            <h6 class="preview-section-title">Template Statistics</h6>
+            <div class="stats-grid">
+              <div class="stat-item">
+                <i class="fas fa-chart-pie text-primary"></i>
+                <div class="stat-content">
+                  <span class="stat-value">{{ getTemplateStats(selectedTemplate).widgetCount }}</span>
+                  <span class="stat-label">Widgets</span>
+                </div>
+              </div>
+              <div class="stat-item">
+                <i class="fas fa-layer-group text-success"></i>
+                <div class="stat-content">
+                  <span class="stat-value">{{ getTemplateStats(selectedTemplate).complexity | titlecase }}</span>
+                  <span class="stat-label">Complexity</span>
+                </div>
+              </div>
+              <div class="stat-item">
+                <i class="fas fa-clock text-warning"></i>
+                <div class="stat-content">
+                  <span class="stat-value">~{{ getTemplateStats(selectedTemplate).estimatedLoadTime }}ms</span>
+                  <span class="stat-label">Load Time</span>
+                </div>
+              </div>
+              <div class="stat-item">
+                <i class="fas fa-database text-info"></i>
+                <div class="stat-content">
+                  <span class="stat-value">{{ getTemplateStats(selectedTemplate).dataSourceCount }}</span>
+                  <span class="stat-label">Data Sources</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Widget Breakdown -->
+          <div class="preview-widget-breakdown" *ngIf="getWidgetBreakdown(selectedTemplate).length > 0">
+            <h6 class="preview-section-title">Widget Breakdown</h6>
+            <div class="widget-breakdown">
+              <div class="widget-breakdown-item" *ngFor="let breakdown of getWidgetBreakdown(selectedTemplate)">
+                <div class="widget-icon">
+                  <i [class]="breakdown.icon"></i>
+                </div>
+                <div class="widget-details">
+                  <span class="widget-name">{{ breakdown.type | titlecase }}</span>
+                  <span class="widget-count">{{ breakdown.count }} ({{ breakdown.percentage }}%)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="preview-layout">
+            <h6 class="preview-section-title">Layout Preview</h6>
+            <div class="layout-grid" 
+                 [style.grid-template-columns]="'repeat(' + (selectedTemplate.layout.maxCols || 12) + ', 1fr)'">
+              <div class="layout-widget" 
+                   *ngFor="let widget of selectedTemplate.widgets"
+                   [style.grid-column]="(widget.x || 0) + 1 + ' / span ' + (widget.cols || 1)"
+                   [style.grid-row]="(widget.y || 0) + 1 + ' / span ' + (widget.rows || 1)">
+                <div class="widget-preview">
+                  <i [class]="getWidgetIcon(widget.type)"></i>
+                  <span class="widget-title">{{ widget.title || widget.type }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="preview-widgets">
+            <h6 class="preview-section-title">Widgets Included</h6>
+            <div class="widgets-list">
+              <div class="widget-item" *ngFor="let widget of selectedTemplate.widgets">
+                <div class="widget-icon">
+                  <i [class]="getWidgetIcon(widget.type)"></i>
+                </div>
+                <div class="widget-details">
+                  <span class="widget-name">{{ widget.title || widget.type }}</span>
+                  <span class="widget-type">{{ widget.type | titlecase }}</span>
+                </div>
+                <div class="widget-size">
+                  {{ widget.cols || 1 }}×{{ widget.rows || 1 }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closePreview()">Close</button>
+        <button type="button" class="btn btn-primary" (click)="applyTemplate(selectedTemplate!)">
+          <i class="fas fa-check me-1"></i>
+          Use This Template
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Backdrop -->
+<div class="modal-backdrop fade show" *ngIf="showPreview"></div>

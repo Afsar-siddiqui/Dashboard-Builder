@@ -1,0 +1,87 @@
+.modal-content {
+  border-radius: 16px;
+}
+
+.btn.btn-primary {
+  background-color: #0b5cab;
+  border-color: #0b5cab;
+}
+
+.btn.btn-outline-primary {
+  border-color: #0b5cab;
+  color: #0b5cab;
+}
+
+.btn.btn-outline-primary:hover {
+  background-color: #0b5cab10;
+}
+
+.btn.btn-success {
+  background-color: #2a8f55;
+  border-color: #2a8f55;
+}
+
+.bg-light {
+  background-color: #f5f7fa !important;
+}
+
+.ds-card {
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  padding: 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: white;
+}
+
+.ds-card:hover {
+  border-color: #007bff;
+  box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
+  transform: translateY(-2px);
+}
+
+.ds-icon-circle {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #007bff, #0056b3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+  color: white;
+  font-size: 24px;
+}
+
+.ds-card h6 {
+  margin-bottom: 8px;
+  color: #495057;
+  font-weight: 600;
+}
+
+.ds-card small {
+  color: #6c757d;
+  line-height: 1.4;
+}
+
+.list-group-item i {
+  font-size: 16px;
+}
+
+.btn i {
+  font-size: 14px;
+}
+
+.text-success i {
+  color: #28a745;
+}
+
+.text-danger i {
+  color: #dc3545;
+}
+
+.text-primary i {
+  color: #007bff;
+}
+

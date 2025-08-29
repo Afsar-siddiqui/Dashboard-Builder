@@ -1,0 +1,50 @@
+<div class="progress-widget" [ngStyle]="getContainerStyles()">
+  <div class="progress-header">
+    <h6 class="progress-title">{{ config.title }}</h6>
+  </div>
+
+  <div class="progress-content">
+    <div *ngFor="let item of progressItems" class="progress-item">
+      <!-- Progress Label and Value -->
+      <div class="progress-info" *ngIf="config.showLabel || config.showValue || config.showPercentage">
+        <div class="progress-label" *ngIf="config.showLabel">
+          {{ item.label }}
+        </div>
+        <div class="progress-values" *ngIf="config.showValue || config.showPercentage">
+          <span *ngIf="config.showValue" class="progress-value">
+            {{ item.value }}/{{ item.max }}
+          </span>
+          <span *ngIf="config.showPercentage" class="progress-percentage">
+            {{ item.percentage.toFixed(1) }}%
+          </span>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="progress" [style.height.px]="config.height" [style.border-radius.px]="config.borderRadius">
+        <div [class]="getProgressBarClasses()"
+             [ngStyle]="getProgressBarStyles(item.color)"
+             [style.width.%]="item.percentage"
+             role="progressbar"
+             [attr.aria-valuenow]="item.value"
+             [attr.aria-valuemin]="0"
+             [attr.aria-valuemax]="item.max">
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div *ngIf="config.showDescription && item.description" class="progress-description">
+        {{ item.description }}
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty State -->
+  <div *ngIf="!data || data.length === 0" class="empty-state">
+    <div class="empty-state-content">
+      <i class="fas fa-tasks text-muted mb-3"></i>
+      <h6 class="text-muted">No Progress Data</h6>
+      <p class="text-muted small">Add data to show progress bars</p>
+    </div>
+  </div>
+</div>

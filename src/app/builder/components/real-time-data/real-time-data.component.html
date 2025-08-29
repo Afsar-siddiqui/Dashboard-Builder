@@ -1,0 +1,494 @@
+<div class="real-time-data">
+  <!-- Header -->
+  <div class="rt-header">
+    <h5 class="mb-0">
+      <i class="fas fa-bolt me-2"></i>Real-Time Data Management
+    </h5>
+    <div class="rt-actions">
+      <button class="btn btn-sm btn-outline-primary me-2" 
+              (click)="showNewConnectionForm = !showNewConnectionForm">
+        <i class="fas fa-plus me-1"></i>
+        {{ showNewConnectionForm ? 'Cancel' : 'New Connection' }}
+      </button>
+      <button class="btn btn-sm btn-outline-success" 
+              (click)="showNewBindingForm = !showNewBindingForm">
+        <i class="fas fa-link me-1"></i>
+        {{ showNewBindingForm ? 'Cancel' : 'New Binding' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Statistics Cards -->
+  <div class="row mb-4">
+    <div class="col-md-3">
+      <div class="card stat-card">
+        <div class="card-body text-center">
+          <i class="fas fa-plug text-primary mb-2" style="font-size: 2rem;"></i>
+          <h4 class="mb-1">{{ connectionStats.total || 0 }}</h4>
+          <small class="text-muted">Total Connections</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card stat-card">
+        <div class="card-body text-center">
+          <i class="fas fa-check-circle text-success mb-2" style="font-size: 2rem;"></i>
+          <h4 class="mb-1">{{ connectionStats.connected || 0 }}</h4>
+          <small class="text-muted">Connected</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card stat-card">
+        <div class="card-body text-center">
+          <i class="fas fa-link text-info mb-2" style="font-size: 2rem;"></i>
+          <h4 class="mb-1">{{ bindingStats.total || 0 }}</h4>
+          <small class="text-muted">Total Bindings</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card stat-card">
+        <div class="card-body text-center">
+          <i class="fas fa-play text-success mb-2" style="font-size: 2rem;"></i>
+          <h4 class="mb-1">{{ bindingStats.active || 0 }}</h4>
+          <small class="text-muted">Active Bindings</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Connection Form -->
+  <div class="card mb-4" *ngIf="showNewConnectionForm">
+    <div class="card-body">
+      <h6 class="card-title">New Real-Time Connection</h6>
+      
+      <div class="row">
+        <div class="col-md-6">
+          <div class="mb-3">
+            <label class="form-label">API Endpoint</label>
+            <select class="form-select" [(ngModel)]="newConnection.endpointId">
+              <option value="">Select an endpoint</option>
+              <option *ngFor="let endpoint of apiEndpoints" 
+                      [value]="endpoint.id">
+                {{ endpoint.name }} ({{ endpoint.method }})
+              </option>
+            </select>
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Connection Type</label>
+            <select class="form-select" [(ngModel)]="newConnection.type">
+              <option value="polling">Polling</option>
+              <option value="websocket">WebSocket</option>
+              <option value="sse">Server-Sent Events</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="col-md-6">
+          <div class="mb-3">
+            <label class="form-label">Polling Interval (ms)</label>
+            <input type="number" 
+                   class="form-control" 
+                   [(ngModel)]="newConnection.config.pollingInterval"
+                   [disabled]="newConnection.type !== 'polling'"
+                   min="1000" 
+                   max="60000">
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Retry Attempts</label>
+            <input type="number" 
+                   class="form-control" 
+                   [(ngModel)]="newConnection.config.retryAttempts"
+                   min="1" 
+                   max="10">
+          </div>
+          
+          <div class="form-check">
+            <input class="form-check-input" 
+                   type="checkbox" 
+                   [(ngModel)]="newConnection.config.autoReconnect"
+                   id="autoReconnect">
+            <label class="form-check-label" for="autoReconnect">
+              Auto-reconnect on failure
+            </label>
+          </div>
+        </div>
+      </div>
+      
+      <div class="text-end">
+        <button class="btn btn-primary" (click)="createConnection()">
+          <i class="fas fa-plus me-1"></i>Create Connection
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Widget Data Binding Form -->
+  <div class="card mb-4" *ngIf="showNewBindingForm">
+    <div class="card-body">
+      <h6 class="card-title">New Widget Data Binding</h6>
+      
+      <div class="row">
+        <div class="col-md-6">
+          <div class="mb-3">
+            <label class="form-label">Widget</label>
+            <select class="form-select" [(ngModel)]="newBinding.widgetId">
+              <option value="">Select a widget</option>
+              <option *ngFor="let widget of availableWidgets" 
+                      [value]="widget.id">
+                {{ widget.name }} ({{ widget.type }})
+              </option>
+            </select>
+            <small class="form-text text-muted">
+              <i class="fas fa-info-circle me-1"></i>
+              Only widgets from the current dashboard are shown
+            </small>
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Data Source Type</label>
+            <select class="form-select" [(ngModel)]="newBinding.dataSourceType">
+              <option value="api">API Endpoint</option>
+              <option value="database">Database</option>
+              <option value="file">File Upload</option>
+              <option value="computed">Computed</option>
+            </select>
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Data Source</label>
+            <select class="form-select" [(ngModel)]="newBinding.dataSourceId">
+              <option value="">Select data source</option>
+                             <ng-container *ngIf="newBinding.dataSourceType === 'api'">
+                 <option *ngFor="let endpoint of apiEndpoints" 
+                         [value]="endpoint.id">
+                   {{ endpoint.name }}
+                 </option>
+               </ng-container>
+            </select>
+          </div>
+        </div>
+        
+        <div class="col-md-6">
+          <div class="mb-3">
+            <label class="form-label">X-Axis Field</label>
+            <input type="text" 
+                   class="form-control" 
+                   [(ngModel)]="newBinding.bindingConfig.dataMapping.xAxis"
+                   placeholder="e.g., month, category">
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Y-Axis Field</label>
+            <input type="text" 
+                   class="form-control" 
+                   [(ngModel)]="newBinding.bindingConfig.dataMapping.yAxis"
+                   placeholder="e.g., value, count">
+          </div>
+          
+          <div class="form-check">
+            <input class="form-check-input" 
+                   type="checkbox" 
+                   [(ngModel)]="newBinding.bindingConfig.realTime.enabled"
+                   id="enableRealTime">
+            <label class="form-check-label" for="enableRealTime">
+              Enable real-time updates
+            </label>
+          </div>
+        </div>
+      </div>
+      
+      <div class="text-end">
+        <button class="btn btn-success" (click)="createBinding()">
+          <i class="fas fa-link me-1"></i>Create Binding
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Widget Data Binding Form -->
+  <div class="card mb-4" *ngIf="showEditBindingForm">
+    <div class="card-body">
+      <h6 class="card-title">Edit Widget Data Binding</h6>
+      
+      <div class="row">
+        <div class="col-md-6">
+          <div class="mb-3">
+            <label class="form-label">Widget</label>
+            <select class="form-select" [(ngModel)]="editBinding.widgetId" disabled>
+              <option value="">Select a widget</option>
+              <option *ngFor="let widget of availableWidgets" 
+                      [value]="widget.id">
+                {{ widget.name }} ({{ widget.type }})
+              </option>
+            </select>
+            <small class="form-text text-muted">
+              <i class="fas fa-info-circle me-1"></i>
+              Only widgets from the current dashboard are shown
+            </small>
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Data Source Type</label>
+            <select class="form-select" [(ngModel)]="editBinding.dataSourceType" disabled>
+              <option value="api">API Endpoint</option>
+              <option value="database">Database</option>
+              <option value="file">File Upload</option>
+              <option value="computed">Computed</option>
+            </select>
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Data Source</label>
+            <select class="form-select" [(ngModel)]="editBinding.dataSourceId" disabled>
+              <option value="">Select data source</option>
+                             <ng-container *ngIf="editBinding.dataSourceType === 'api'">
+                 <option *ngFor="let endpoint of apiEndpoints" 
+                         [value]="endpoint.id">
+                   {{ endpoint.name }}
+                 </option>
+               </ng-container>
+            </select>
+          </div>
+        </div>
+        
+        <div class="col-md-6">
+          <div class="mb-3">
+            <label class="form-label">X-Axis Field</label>
+            <input type="text" 
+                   class="form-control" 
+                   [(ngModel)]="editBinding.bindingConfig.dataMapping.xAxis"
+                   placeholder="e.g., month, category">
+          </div>
+          
+          <div class="mb-3">
+            <label class="form-label">Y-Axis Field</label>
+            <input type="text" 
+                   class="form-control" 
+                   [(ngModel)]="editBinding.bindingConfig.dataMapping.yAxis"
+                   placeholder="e.g., value, count">
+          </div>
+          
+          <div class="form-check">
+            <input class="form-check-input" 
+                   type="checkbox" 
+                   [(ngModel)]="editBinding.bindingConfig.realTime.enabled"
+                   id="editEnableRealTime">
+            <label class="form-check-label" for="editEnableRealTime">
+              Enable real-time updates
+            </label>
+          </div>
+        </div>
+      </div>
+      
+      <div class="text-end">
+        <button class="btn btn-secondary me-2" (click)="cancelEditBinding()">
+          <i class="fas fa-times me-1"></i>Cancel
+        </button>
+        <button class="btn btn-primary" (click)="updateBinding()">
+          <i class="fas fa-save me-1"></i>Update Binding
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="row">
+    <!-- Real-Time Connections -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">
+          <h6 class="mb-0">
+            <i class="fas fa-plug me-2"></i>Real-Time Connections
+          </h6>
+        </div>
+        <div class="card-body">
+          <div class="connections-list">
+            <div class="connection-item" 
+                 *ngFor="let connection of connections"
+                 [class.selected]="selectedConnection?.id === connection.id"
+                 (click)="selectConnection(connection)">
+              
+              <div class="connection-header">
+                <div class="connection-info">
+                  <i [class]="getConnectionTypeIcon(connection.type)" class="me-2"></i>
+                  <strong>{{ getEndpointName(connection.endpointId) }}</strong>
+                  <span class="badge" 
+                        [ngClass]="getConnectionStatusClass(connection.status)">
+                    {{ connection.status }}
+                  </span>
+                </div>
+                <div class="connection-actions">
+                  <button class="btn btn-sm btn-outline-danger" 
+                          (click)="disconnectConnection(connection.id)"
+                          title="Disconnect">
+                    <i class="fas fa-times"></i>
+                  </button>
+                </div>
+              </div>
+              
+              <div class="connection-details">
+                <small class="text-muted">
+                  Type: {{ connection.type }} | 
+                  Last Update: {{ formatTimestamp(connection.lastUpdate) }}
+                </small>
+                <div class="mt-1" *ngIf="connection.error">
+                  <small class="text-danger">{{ connection.error }}</small>
+                </div>
+              </div>
+            </div>
+            
+            <div class="empty-state" *ngIf="connections.length === 0">
+              <div class="text-center py-3">
+                <i class="fas fa-plug text-muted mb-2" style="font-size: 1.5rem;"></i>
+                <p class="text-muted small mb-0">No real-time connections</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Widget Bindings -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">
+          <h6 class="mb-0">
+            <i class="fas fa-link me-2"></i>Widget Data Bindings
+          </h6>
+        </div>
+        <div class="card-body">
+          <div class="bindings-list">
+            <div class="binding-item" 
+                 *ngFor="let binding of bindings"
+                 [class.selected]="selectedBinding?.id === binding.id"
+                 (click)="selectBinding(binding)">
+              
+              <div class="binding-header">
+                <div class="binding-info">
+                  <i [class]="getDataSourceTypeIcon(binding.dataSourceType)" class="me-2"></i>
+                  <strong>{{ getWidgetName(binding.widgetId) }}</strong>
+                  <span class="badge" 
+                        [ngClass]="getBindingStatusClass(binding)">
+                    {{ getBindingStatusText(binding) }}
+                  </span>
+                </div>
+                <div class="binding-actions">
+                  <button class="btn btn-sm btn-outline-primary me-1" 
+                          (click)="startEditBinding(binding)"
+                          title="Edit">
+                    <i class="fas fa-edit"></i>
+                  </button>
+                  <button class="btn btn-sm" 
+                          [ngClass]="binding.isActive ? 'btn-outline-warning' : 'btn-outline-success'"
+                          (click)="toggleBindingActive(binding)"
+                          [title]="binding.isActive ? 'Deactivate' : 'Activate'">
+                    <i [class]="binding.isActive ? 'fas fa-pause' : 'fas fa-play'"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger ms-1" 
+                          (click)="deleteBinding(binding.id)"
+                          title="Delete">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+              
+              <div class="binding-details">
+                <small class="text-muted">
+                  Source: {{ binding.dataSourceType }} | 
+                  Last Update: {{ binding.lastUpdate ? formatTimestamp(binding.lastUpdate) : 'Never' }}
+                </small>
+                <div class="mt-1" *ngIf="binding.error">
+                  <small class="text-danger">{{ binding.error }}</small>
+                </div>
+              </div>
+            </div>
+            
+            <div class="empty-state" *ngIf="bindings.length === 0">
+              <div class="text-center py-3">
+                <i class="fas fa-link text-muted mb-2" style="font-size: 1.5rem;"></i>
+                <p class="text-muted small mb-0">No widget bindings</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Details Panel -->
+  <div class="row mt-4" *ngIf="selectedConnection || selectedBinding">
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header">
+          <h6 class="mb-0">
+            <i class="fas fa-info-circle me-2"></i>
+            {{ selectedConnection ? 'Connection Details' : 'Binding Details' }}
+          </h6>
+        </div>
+        <div class="card-body">
+          <!-- Connection Details -->
+          <div *ngIf="selectedConnection">
+            <div class="row">
+              <div class="col-md-6">
+                <p><strong>Endpoint:</strong> {{ getEndpointName(selectedConnection.endpointId) }}</p>
+                <p><strong>Type:</strong> {{ selectedConnection.type }}</p>
+                <p><strong>Status:</strong> 
+                  <span class="badge" [ngClass]="getConnectionStatusClass(selectedConnection.status)">
+                    {{ selectedConnection.status }}
+                  </span>
+                </p>
+                <p><strong>Last Update:</strong> {{ formatTimestamp(selectedConnection.lastUpdate) }}</p>
+              </div>
+              <div class="col-md-6">
+                <p><strong>Polling Interval:</strong> {{ selectedConnection.config.pollingInterval }}ms</p>
+                <p><strong>Retry Attempts:</strong> {{ selectedConnection.config.retryAttempts }}</p>
+                <p><strong>Auto-reconnect:</strong> {{ selectedConnection.config.autoReconnect ? 'Yes' : 'No' }}</p>
+                <p><strong>Max Reconnect:</strong> {{ selectedConnection.config.maxReconnectAttempts }}</p>
+              </div>
+            </div>
+            
+            <div *ngIf="selectedConnection.error" class="mt-3">
+              <div class="alert alert-danger">
+                <strong>Error:</strong> {{ selectedConnection.error }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Binding Details -->
+          <div *ngIf="selectedBinding">
+            <div class="row">
+              <div class="col-md-6">
+                <p><strong>Widget:</strong> {{ getWidgetName(selectedBinding.widgetId) }}</p>
+                <p><strong>Data Source:</strong> {{ selectedBinding.dataSourceType }}</p>
+                <p><strong>Status:</strong> 
+                  <span class="badge" [ngClass]="getBindingStatusClass(selectedBinding)">
+                    {{ getBindingStatusText(selectedBinding) }}
+                  </span>
+                </p>
+                <p><strong>Last Update:</strong> 
+                  {{ selectedBinding.lastUpdate ? formatTimestamp(selectedBinding.lastUpdate) : 'Never' }}
+                </p>
+              </div>
+              <div class="col-md-6">
+                <p><strong>X-Axis:</strong> {{ selectedBinding.bindingConfig.dataMapping.xAxis || 'Not set' }}</p>
+                <p><strong>Y-Axis:</strong> {{ selectedBinding.bindingConfig.dataMapping.yAxis || 'Not set' }}</p>
+                <p><strong>Real-time:</strong> {{ selectedBinding.bindingConfig.realTime?.enabled ? 'Enabled' : 'Disabled' }}</p>
+                <p><strong>Transformation:</strong> {{ selectedBinding.bindingConfig.transformation?.type || 'None' }}</p>
+              </div>
+            </div>
+            
+            <div *ngIf="selectedBinding.error" class="mt-3">
+              <div class="alert alert-danger">
+                <strong>Error:</strong> {{ selectedBinding.error }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

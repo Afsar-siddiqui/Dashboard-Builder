@@ -1,0 +1,195 @@
+/**
+ * Main Application File
+ * 
+ * This is the main Express application that sets up middleware,
+ * routes, and error handling for the Dashboard Builder API.
+ */
+
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const path = require('path');
+const fs = require('fs');
+const appConfig = require('./config/app');
+const rateLimiter = require('./middleware/rateLimiter');
+
+// Import database connection management
+const DatabaseConnectionService = require('./services/DatabaseConnectionService');
+const DatabaseConnectionController = require('./controllers/databaseConnectionController');
+const { router: databaseConnectionRoutes, setController } = require('./routes/databaseConnections');
+
+// Import existing routes
+const databaseRoutes = require('./routes/database');
+const dataManagementRoutes = require('./routes/dataManagement');
+
+// Create Express app
+const app = express();
+
+// Database connection service instance (will be initialized when database is available)
+let databaseConnectionService;
+let databaseConnectionController;
+
+/**
+ * Initialize database connection management system
+ * @param {Object} database - Database instance
+ */
+async function initializeDatabaseConnections(database) {
+  try {
+    // Create service instance
+    databaseConnectionService = new DatabaseConnectionService(database);
+    
+    // Create controller instance
+    databaseConnectionController = new DatabaseConnectionController(database);
+    
+    // Set controller in routes
+    setController(databaseConnectionController);
+    
+    // Initialize the service
+    await databaseConnectionService.initialize();
+    
+    console.log('✅ Database Connection Management System initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Database Connection Management System:', error);
+  }
+}
+
+// Ensure uploads directory exists
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  console.log('Created uploads directory');
+}
+
+// Security middleware
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'", "'unsafe-eval'"],
+      imgSrc: ["'self'", "data:", "https:"],
+    },
+  },
+}));
+
+// CORS configuration
+app.use(cors({
+  origin: appConfig.security.cors.origin,
+  credentials: appConfig.security.cors.credentials
+}));
+
+// Body parsing middleware
+app.use(express.json({ limit: appConfig.upload.maxFileSize }));
+app.use(express.urlencoded({ extended: true, limit: appConfig.upload.maxFileSize }));
+
+// Logging middleware
+app.use(morgan(appConfig.logging.format, {
+  stream: {
+    write: (message) => {
+      console.log(message.trim());
+    }
+  }
+}));
+
+// General rate limiting
+app.use(rateLimiter.createGeneralLimiter());
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: appConfig.server.environment,
+    version: '1.0.0',
+    services: {
+      databaseConnections: !!databaseConnectionService,
+      dataManagement: true,
+      database: true
+    }
+  });
+});
+
+// API routes
+app.use('/api/datasource', databaseRoutes);
+app.use('/api/data-management', dataManagementRoutes);
+
+// Database Connection Management API routes
+app.use('/api/database-connections', databaseConnectionRoutes);
+
+// Serve static files from uploads directory
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// 404 handler for undefined routes
+app.use('*', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Route ${req.originalUrl} not found`,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Global error handling middleware
+app.use((error, req, res, next) => {
+  console.error('Global error handler:', error);
+  
+  // Handle specific error types
+  if (error.name === 'MulterError') {
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        success: false,
+        message: 'File too large',
+        error: 'File size exceeds the maximum allowed limit'
+      });
+    }
+    if (error.code === 'LIMIT_FILE_COUNT') {
+      return res.status(413).json({
+        success: false,
+        message: 'Too many files',
+        error: 'File count exceeds the maximum allowed limit'
+      });
+    }
+  }
+
+  // Handle validation errors
+  if (error.name === 'ValidationError') {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      error: error.message
+    });
+  }
+
+  // Handle database connection errors
+  if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND') {
+    return res.status(503).json({
+      success: false,
+      message: 'Database connection failed',
+      error: 'Unable to connect to the database server'
+    });
+  }
+
+  // Handle SQL errors
+  if (error.code === 'ER_ACCESS_DENIED_ERROR' || error.code === 'ELOGIN') {
+    return res.status(401).json({
+      success: false,
+      message: 'Database authentication failed',
+      error: 'Invalid database credentials'
+    });
+  }
+
+  // Default error response
+  res.status(error.status || 500).json({
+    success: false,
+    message: error.message || 'Internal server error',
+    error: appConfig.server.environment === 'development' ? error.stack : 'An unexpected error occurred',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Export both the app and the initialization function
+module.exports = {
+  app,
+  initializeDatabaseConnections
+};

@@ -1,0 +1,168 @@
+.filter-widget {
+  width: 100%;
+  height: 100%;
+  border: 1px solid;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.filter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  padding-bottom: 0.5rem;
+}
+
+.filter-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.filter-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Dropdown Styles */
+.filter-dropdown select {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  background-color: white;
+}
+
+/* Checkbox and Radio Styles */
+.filter-checkboxes,
+.filter-radios {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.form-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+
+.form-check-input {
+  margin: 0;
+}
+
+.form-check-label {
+  cursor: pointer;
+  user-select: none;
+  flex: 1;
+}
+
+.option-count {
+  color: #6c757d;
+  font-size: 0.875em;
+  margin-left: 0.5rem;
+}
+
+/* Search Styles */
+.filter-search .input-group {
+  width: 100%;
+}
+
+.filter-search input {
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+/* Slider Styles */
+.filter-slider {
+  padding: 0.5rem 0;
+}
+
+.filter-slider label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+}
+
+.form-range {
+  width: 100%;
+}
+
+/* Date Range Styles */
+.filter-date-range {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.filter-date-range .row {
+  margin: 0;
+}
+
+.filter-date-range .col-6 {
+  padding: 0 0.25rem;
+}
+
+.filter-date-range input {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+/* Filter Summary */
+.filter-summary {
+  text-align: center;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .filter-widget {
+    padding: 0.75rem;
+  }
+  
+  .filter-checkboxes,
+  .filter-radios {
+    max-height: 150px;
+  }
+  
+  .filter-date-range .row {
+    flex-direction: column;
+  }
+  
+  .filter-date-range .col-6 {
+    padding: 0;
+    margin-bottom: 0.5rem;
+  }
+}
+
+/* Scrollbar Styling */
+.filter-checkboxes::-webkit-scrollbar,
+.filter-radios::-webkit-scrollbar {
+  width: 4px;
+}
+
+.filter-checkboxes::-webkit-scrollbar-track,
+.filter-radios::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 2px;
+}
+
+.filter-checkboxes::-webkit-scrollbar-thumb,
+.filter-radios::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 2px;
+}
+
+.filter-checkboxes::-webkit-scrollbar-thumb:hover,
+.filter-radios::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.5);
+}

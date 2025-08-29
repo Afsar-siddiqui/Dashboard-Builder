@@ -1,0 +1,1251 @@
+<div class="container-fluid p-0 h-100">
+  <div class="d-flex h-100">
+    <app-datasource-picker *ngIf="showDsPicker" (closed)="showDsPicker=false" (selected)="selectedDs=$event"></app-datasource-picker>
+    <!-- Widget Palette -->
+    <div class="widget-palette-sidebar border-end">
+      <div class="p-3">
+        <h6 class="mb-3">Widgets</h6>
+        <small class="text-muted d-block mb-2">
+          <i class="fas fa-info-circle me-1"></i>Drag widgets to the canvas
+        </small>
+        <div class="widget-palette" cdkDropList 
+        #widgetList="cdkDropList" 
+        [cdkDropListData]="widgetPalette"
+        [cdkDropListConnectedTo]="['gridsterDrop']">
+          <div 
+            *ngFor="let widget of widgetPalette" 
+            class="widget-item"
+            cdkDrag
+            [cdkDragData]="widget"
+            (click)="selectWidget(widget)">
+            <div class="widget-drag-handle" cdkDragHandle>
+              <i class="fas fa-grip-vertical text-muted"></i>
+            </div>
+            <div class="widget-icon">
+              <i [class]="widget.icon"></i>
+            </div>
+            <div class="widget-label">{{ widget.label }}</div>
+          </div>
+        </div>
+        <div class="mt-3">
+          <button class="btn btn-outline-primary btn-sm w-100" (click)="showDsPicker=true">
+            <i class="fas fa-database"></i> Data Source
+          </button>
+        </div>
+      </div>
+    </div>
+    <main class="main-content p-3" [class.properties-collapsed]="!propertiesPanelVisible">
+      <!-- Dashboard Management Header -->
+      <div class="dashboard-header mb-3">
+        <div class="row align-items-center">
+          <div class="col-md-6">
+            <div class="input-group">
+              <span class="input-group-text">
+                <i class="fas fa-tachometer-alt"></i>
+              </span>
+              <input type="text" class="form-control" [(ngModel)]="dashboardName" placeholder="Dashboard Name" (blur)="onItemsChanged()">
+              <span class="input-group-text" *ngIf="hasUnsavedChanges">
+                <i class="fas fa-exclamation-triangle text-warning" title="Unsaved changes"></i>
+              </span>
+            </div>
+          </div>
+          <div class="col-md-6 text-end">
+            <div class="d-flex align-items-center justify-content-end gap-2">
+              <!-- Theme Switcher -->
+              <app-theme-switcher></app-theme-switcher>
+              
+              <!-- AI Assistant Button -->
+              <button class="btn btn-outline-warning btn-sm me-2" (click)="openAIAssistant()">
+                <i class="fas fa-robot me-1"></i>AI Assistant
+              </button>
+              
+              <!-- Data Management Button -->
+              <button class="btn btn-outline-success btn-sm me-2" (click)="openDataManagement()">
+                <i class="fas fa-database me-1"></i>Data Management
+              </button>
+              
+              <!-- Template Library Button -->
+              <button class="btn btn-outline-info btn-sm me-2" (click)="openTemplateLibrary()">
+                <i class="fas fa-layer-group me-1"></i>Templates
+              </button>
+              
+              <!-- Dashboard Management Buttons -->
+              <div class="btn-group" role="group">
+                <button class="btn btn-outline-primary btn-sm" (click)="saveDashboard()" [disabled]="!hasUnsavedChanges">
+                  <i class="fas fa-save me-1"></i>Save
+                </button>
+                <button class="btn btn-outline-success btn-sm" (click)="newDashboard()">
+                  <i class="fas fa-plus me-1"></i>New
+                </button>
+                <div class="btn-group" role="group">
+                  <button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fas fa-folder-open me-1"></i>Load
+                  </button>
+                  <ul class="dropdown-menu">
+                    <li *ngFor="let dashboard of getDashboardList()">
+                      <a class="dropdown-item d-flex justify-content-between align-items-center" href="#" (click)="loadDashboard(dashboard.id); $event.preventDefault()">
+                        <div>
+                          <span>{{ dashboard.name }}</span>
+                          <small class="text-muted d-block">{{ dashboard.itemCount }} widgets</small>
+                          <small class="text-muted d-block">{{ dashboard.updatedAt | date:'short' }}</small>
+                        </div>
+                        <button class="btn btn-outline-danger btn-sm ms-2" 
+                                (click)="deleteDashboard(dashboard.id); $event.preventDefault(); $event.stopPropagation()"
+                                title="Delete dashboard">
+                          <i class="fas fa-trash"></i>
+                        </button>
+                      </a>
+                    </li>
+                    <li *ngIf="getDashboardList().length === 0">
+                      <span class="dropdown-item text-muted">No saved dashboards</span>
+                    </li>
+                  </ul>
+                </div>
+                <button class="btn btn-outline-danger btn-sm" (click)="deleteCurrentDashboard()" [disabled]="!hasUnsavedChanges && !dashboardName || dashboardName === 'Untitled Dashboard'">
+                  <i class="fas fa-trash me-1"></i>Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div cdkDropList id="gridsterDrop" #gridsterDrop="cdkDropList" [cdkDropListConnectedTo]="[widgetList]" (cdkDropListDropped)="handleDrop($event)" class="h-100 w-100">
+        <gridster [options]="gridOptions" class="border rounded-2 bg-light h-100 position-relative">
+            <gridster-item *ngFor="let item of items" [item]="item" (click)="selectItem(item)"
+              [style.background-color]="item['backgroundColor'] || '#ffffff'"
+              [style.border-radius.px]="item['borderRadius'] || 8">
+              <div class="widget-header">
+                <span>{{ item['label'] }}</span>
+                <button class="widget-remove" (click)="removeItem(item); $event.stopPropagation()">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+              <div class="widget-content">
+                <app-echarts-widget 
+                  *ngIf="isChartWidget(item)"
+                  [title]="item['label']"
+                  [type]="item['type']"
+                  [data]="item['data']"
+                  [colors]="item['colors'] || getDefaultColors()"
+                  [showLegend]="item['showLegend']"
+                  [showGrid]="item['showGrid']"
+                  [widget]="item">
+                </app-echarts-widget>
+                <app-kpi-widget *ngIf="item['type'] === 'kpi'" 
+                  [title]="item['label']" 
+                  [value]="item['data']?.value || 0"
+                  [diff]="item['data']?.diff"
+                  [widget]="item">
+                </app-kpi-widget>
+                <app-table-widget *ngIf="item['type'] === 'table'" 
+                  [title]="item['label']" 
+                  [data]="item['data'] || []"
+                  [widget]="item">
+                </app-table-widget>
+                <app-link-widget *ngIf="item['type'] === 'link'" 
+                  [title]="item['label']" 
+                  [widget]="item">
+                </app-link-widget>
+                <app-heatmap-widget *ngIf="item['type'] === 'heatmap'" 
+                  [data]="item['data'] || []"
+                  [widget]="item">
+                </app-heatmap-widget>
+                <app-gauge-widget *ngIf="item['type'] === 'gauge'" 
+                  [data]="item['data'] || []"
+                  [widget]="item">
+                </app-gauge-widget>
+                <app-filter-widget *ngIf="item['type'] === 'filter'" 
+                  [data]="item['data'] || []"
+                  [widget]="item"
+                  (filterChange)="onFilterChange($event)">
+                </app-filter-widget>
+                <app-progress-widget *ngIf="item['type'] === 'progress'" 
+                  [data]="item['data'] || []"
+                  [widget]="item">
+                </app-progress-widget>
+              </div>
+            </gridster-item>
+        </gridster>
+            </div>
+    </main>
+  
+  <!-- Properties Panel Toggle Button -->
+  <div class="properties-toggle-btn" (click)="togglePropertiesPanel()" [class.collapsed]="!propertiesPanelVisible">
+    <i class="fas fa-cog"></i>
+    <span class="toggle-text">{{ propertiesPanelVisible ? 'Hide' : 'Show' }}</span>
+  </div>
+
+  <!-- Properties Panel -->
+  <div class="properties-panel h-100" [class.collapsed]="!propertiesPanelVisible" [class.visible]="propertiesPanelVisible && selectedItem">
+      <div class="properties-header">
+        <h6 class="mb-0">{{ getPropertiesTitle() }}</h6>
+        <button class="btn-close" (click)="closePropertiesPanel()" aria-label="Close"></button>
+      </div>
+      
+      <div class="properties-content" *ngIf="selectedItem">
+          <!-- Basic Settings - Common to all widgets -->
+          <div class="properties-section">
+            <h6 class="section-title">BASIC SETTINGS</h6>
+                          <div class="form-group mb-3">
+                <label class="form-label">Title</label>
+                <input type="text" class="form-control" [(ngModel)]="selectedItem['label']" (ngModelChange)="onPropertyChange()" placeholder="Widget Title">
+              </div>
+          </div>
+
+          <!-- Chart Widget Properties -->
+          <ng-container *ngIf="isChartWidget(selectedItem)">
+            <div class="properties-section">
+              <h6 class="section-title">CHART SETTINGS</h6>
+              <div class="form-group mb-3">
+                <label class="form-label">Chart Type</label>
+                <select class="form-select" [(ngModel)]="selectedItem['type']" (ngModelChange)="onPropertyChange()">
+                  <option value="bar">Bar Chart</option>
+                  <option value="line">Line Chart</option>
+                  <option value="pie">Pie Chart</option>
+                  <option value="donut">Donut Chart</option>
+                  <option value="area">Area Chart</option>
+                  <option value="scatter">Scatter Plot</option>
+                  <option value="stacked">Stacked Bar</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Show Legend</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showLegend']" (ngModelChange)="onPropertyChange()" id="showLegend">
+                  <label class="form-check-label" for="showLegend">Display chart legend</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] !== 'pie' && selectedItem['type'] !== 'donut'">
+                <label class="form-label">Show Grid</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showGrid']" (ngModelChange)="onPropertyChange()" id="showGrid">
+                  <label class="form-check-label" for="showGrid">Display chart grid</label>
+                </div>
+              </div>
+
+              <!-- Line and Area Chart Specific Properties -->
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'line' || selectedItem['type'] === 'area'">
+                <label class="form-label">Line Style</label>
+                <select class="form-select" [(ngModel)]="selectedItem['lineStyle']" (ngModelChange)="onPropertyChange()">
+                  <option value="solid">Solid</option>
+                  <option value="dashed">Dashed</option>
+                  <option value="dotted">Dotted</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'line' || selectedItem['type'] === 'area'">
+                <label class="form-label">Line Width</label>
+                <input type="range" class="form-range" [(ngModel)]="selectedItem['lineWidth']" (ngModelChange)="onPropertyChange()" min="1" max="10" value="3">
+                <small class="text-muted">{{ selectedItem['lineWidth'] || 3 }}px</small>
+              </div>
+
+              <!-- Bar Chart Specific Properties -->
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'bar' || selectedItem['type'] === 'stacked'">
+                <label class="form-label">Bar Style</label>
+                <select class="form-select" [(ngModel)]="selectedItem['barStyle']" (ngModelChange)="onPropertyChange()">
+                  <option value="rounded">Rounded</option>
+                  <option value="square">Square</option>
+                  <option value="pill">Pill</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'bar' || selectedItem['type'] === 'stacked'">
+                <label class="form-label">Bar Width</label>
+                <input type="range" class="form-range" [(ngModel)]="selectedItem['barWidth']" (ngModelChange)="onPropertyChange()" min="20" max="100" value="60">
+                <small class="text-muted">{{ selectedItem['barWidth'] || 60 }}px</small>
+              </div>
+
+              <!-- Pie and Donut Chart Specific Properties -->
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'donut'">
+                <label class="form-label">Inner Radius</label>
+                <input type="range" class="form-range" [(ngModel)]="selectedItem['innerRadius']" (ngModelChange)="onPropertyChange()" min="0" max="80" value="40">
+                <small class="text-muted">{{ selectedItem['innerRadius'] || 40 }}%</small>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'pie' || selectedItem['type'] === 'donut'">
+                <label class="form-label">Show Labels</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showLabels']" (ngModelChange)="onPropertyChange()" id="showLabels">
+                  <label class="form-check-label" for="showLabels">Display value labels</label>
+                </div>
+              </div>
+
+              <!-- Scatter Plot Specific Properties -->
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'scatter'">
+                <label class="form-label">Point Size</label>
+                <input type="range" class="form-range" [(ngModel)]="selectedItem['pointSize']" (ngModelChange)="onPropertyChange()" min="4" max="20" value="8">
+                <small class="text-muted">{{ selectedItem['pointSize'] || 8 }}px</small>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'scatter'">
+                <label class="form-label">Show Points</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showPoints']" (ngModelChange)="onPropertyChange()" id="showPointsScatter">
+                  <label class="form-check-label" for="showPointsScatter">Display data points</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'scatter'">
+                <label class="form-label">Show Trend Line</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showTrendLine']" (ngModelChange)="onPropertyChange()" id="showTrendLine">
+                  <label class="form-check-label" for="showTrendLine">Display trend line</label>
+                </div>
+              </div>
+
+            <!-- Axis Configuration - Only for charts that need axes -->
+            <div class="properties-section" *ngIf="selectedItem['type'] !== 'pie' && selectedItem['type'] !== 'donut'">
+              <h6 class="section-title">AXIS CONFIGURATION</h6>
+              <div class="form-group mb-3">
+                <label class="form-label">X-Axis Label</label>
+                <input type="text" class="form-control" [(ngModel)]="selectedItem['xAxisLabel']" (ngModelChange)="onPropertyChange()" placeholder="X-axis label">
+              </div>
+              
+              <div class="form-group mb-3">
+                <label class="form-label">Y-Axis Label</label>
+                <input type="text" class="form-control" [(ngModel)]="selectedItem['yAxisLabel']" (ngModelChange)="onPropertyChange()" placeholder="Y-axis label">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Show Axis Labels</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showAxisLabels']" (ngModelChange)="onPropertyChange()" id="showAxisLabels">
+                  <label class="form-check-label" for="showAxisLabels">Display axis labels</label>
+                </div>
+              </div>
+
+              <!-- Y-Axis specific for bar/line/area/scatter charts -->
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'bar' || selectedItem['type'] === 'line' || selectedItem['type'] === 'area' || selectedItem['type'] === 'stacked' || selectedItem['type'] === 'scatter'">
+                <label class="form-label">Y-Axis Start</label>
+                <input type="number" class="form-control" [(ngModel)]="selectedItem['yAxisStart']" (ngModelChange)="onPropertyChange()" placeholder="0">
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'bar' || selectedItem['type'] === 'line' || selectedItem['type'] === 'area' || selectedItem['type'] === 'stacked' || selectedItem['type'] === 'scatter'">
+                <label class="form-label">Y-Axis End</label>
+                <input type="number" class="form-control" [(ngModel)]="selectedItem['yAxisEnd']" (ngModelChange)="onPropertyChange()" placeholder="Auto">
+              </div>
+            </div>
+
+            <!-- Data Series Configuration -->
+            <div class="properties-section" *ngIf="selectedItem['type'] === 'line' || selectedItem['type'] === 'area' || selectedItem['type'] === 'scatter'">
+              <h6 class="section-title">SERIES CONFIGURATION</h6>
+              <div class="form-group mb-3">
+                <label class="form-label">Smooth Lines</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['smoothLines']" (ngModelChange)="onPropertyChange()" id="smoothLines">
+                  <label class="form-check-label" for="smoothLines">Enable smooth line curves</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['type'] === 'line' || selectedItem['type'] === 'area'">
+                <label class="form-label">Show Points</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showPoints']" (ngModelChange)="onPropertyChange()" id="showPoints">
+                  <label class="form-check-label" for="showPoints">Display data points</label>
+                </div>
+              </div>
+            </div>
+            </div>
+          </ng-container>
+          
+
+          <!-- Table Widget Properties -->
+          <ng-container *ngIf="selectedItem['type'] === 'table'">
+            <div class="properties-section">
+              <h6 class="section-title">TABLE SETTINGS</h6>
+              <div class="form-group mb-3">
+                <label class="form-label">Show Headers</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showHeaders']" (ngModelChange)="onPropertyChange()" id="showHeaders">
+                  <label class="form-check-label" for="showHeaders">Display column headers</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Pagination</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['enablePagination']" (ngModelChange)="onPropertyChange()" id="enablePagination">
+                  <label class="form-check-label" for="enablePagination">Enable pagination</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['enablePagination']">
+                <label class="form-label">Rows Per Page</label>
+                <input type="number" class="form-control" [(ngModel)]="selectedItem['rowsPerPage']" (ngModelChange)="onPropertyChange()" min="5" max="100" value="10">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Sorting</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['enableSorting']" (ngModelChange)="onPropertyChange()" id="enableSorting">
+                  <label class="form-check-label" for="enableSorting">Enable column sorting</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Column Selection</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['enableColumnSelection']" (ngModelChange)="onPropertyChange()" id="enableColumnSelection">
+                  <label class="form-check-label" for="enableColumnSelection">Allow users to show/hide columns</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Column Reordering</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['enableColumnReorder']" (ngModelChange)="onPropertyChange()" id="enableColumnReorder">
+                  <label class="form-check-label" for="enableColumnReorder">Allow users to reorder columns</label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Column Management Section -->
+            <div class="properties-section" *ngIf="selectedItem['enableColumnSelection']">
+              <h6 class="section-title">COLUMN MANAGEMENT</h6>
+              
+              <!-- Instructions -->
+              <div class="alert alert-info alert-sm mb-3">
+                <i class="fas fa-info-circle me-2"></i>
+                <small>Drag & Drop to reorder • Toggle visibility with checkboxes</small>
+              </div>
+              
+              <!-- Column Counter -->
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <small class="text-muted">
+                  <i class="fas fa-columns me-1"></i>
+                  {{ getVisibleColumnsCount() }} of {{ getTotalColumnsCount() }} visible
+                </small>
+                <button class="btn btn-sm btn-outline-secondary" 
+                        (click)="resetTableColumns()"
+                        title="Reset to default column settings">
+                  <i class="fas fa-undo"></i>
+                </button>
+              </div>
+              
+              <!-- CDK Drop List Container -->
+              <div cdkDropList 
+                   class="properties-column-list"
+                   [cdkDropListData]="getTableColumns()"
+                   (cdkDropListDropped)="onTableColumnDrop($event)">
+                
+                <!-- CDK Draggable Column Items -->
+                <div *ngFor="let column of getTableColumns(); trackBy: trackByTableColumn" 
+                     class="properties-column-item"
+                     cdkDrag
+                     [cdkDragData]="column"
+                     [class.column-disabled]="!column.visible">
+                  
+                  <!-- Drag Handle -->
+                  <div class="properties-column-drag-handle" cdkDragHandle>
+                    <i class="fas fa-grip-vertical"></i>
+                  </div>
+                  
+                  <!-- Column Info -->
+                  <div class="properties-column-info">
+                    <div class="column-header-section">
+                      <div class="form-check">
+                        <input class="form-check-input" 
+                               type="checkbox" 
+                               [id]="'prop-col-' + column.key"
+                               [(ngModel)]="column.visible"
+                               (change)="onTableColumnVisibilityChange()">
+                        <label class="form-check-label" 
+                               [for]="'prop-col-' + column.key">
+                          {{ column.label }}
+                        </label>
+                      </div>
+                      <span class="properties-column-type-badge">{{ column.type?.toUpperCase() || 'TEXT' }}</span>
+                    </div>
+                    
+                    <!-- Color Options -->
+                    <div class="column-color-section mt-2" *ngIf="column.visible">
+                      <div class="d-flex align-items-center gap-2">
+                        <small class="text-muted">Colors:</small>
+                        
+                        <!-- Text Color -->
+                        <div class="color-picker-group">
+                          <label class="color-picker-label">Text</label>
+                          <input type="color" 
+                                 class="form-control form-control-color color-picker-small"
+                                 [value]="getColumnTextColor(column.key)"
+                                 (change)="onColumnTextColorChange(column.key, $event)"
+                                 title="Text Color">
+                        </div>
+                        
+                        <!-- Background Color -->
+                        <div class="color-picker-group">
+                          <label class="color-picker-label">Background</label>
+                          <input type="color" 
+                                 class="form-control form-control-color color-picker-small"
+                                 [value]="getColumnBackgroundColor(column.key)"
+                                 (change)="onColumnBackgroundColorChange(column.key, $event)"
+                                 title="Background Color">
+                        </div>
+                        
+                        <!-- Reset Colors -->
+                        <button class="btn btn-sm btn-outline-secondary color-reset-btn" 
+                                (click)="resetColumnColors(column.key)"
+                                title="Reset to default colors">
+                          <i class="fas fa-undo"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <!-- Toggle Button -->
+                  <div class="properties-column-actions">
+                    <button class="btn btn-sm btn-outline-secondary properties-column-toggle" 
+                            (click)="toggleTableColumnVisibility(column)"
+                            [title]="column.visible ? 'Hide Column' : 'Show Column'">
+                      <i class="fas" [class.fa-eye]="column.visible" [class.fa-eye-slash]="!column.visible"></i>
+                    </button>
+                  </div>
+                  
+                  <!-- CDK Drag Preview -->
+                  <div *cdkDragPreview class="properties-drag-preview">
+                    <div class="d-flex align-items-center">
+                      <i class="fas fa-grip-vertical me-2"></i>
+                      <span class="fw-bold">{{ column.label }}</span>
+                      <span class="badge bg-primary ms-2">{{ column.type?.toUpperCase() || 'TEXT' }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- Link Widget Properties -->
+          <ng-container *ngIf="selectedItem['type'] === 'link'">
+            <div class="properties-section">
+              <h6 class="section-title">LINK SETTINGS</h6>
+              
+              <div class="form-group mb-3">
+                <label class="form-label">Title</label>
+                <input type="text" class="form-control" [(ngModel)]="selectedItem['title']" (ngModelChange)="onPropertyChange()" placeholder="Link Title">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">URL</label>
+                <input type="url" class="form-control" [(ngModel)]="selectedItem['url']" (ngModelChange)="onPropertyChange()" placeholder="https://example.com">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Description</label>
+                <textarea class="form-control" [(ngModel)]="selectedItem['description']" (ngModelChange)="onPropertyChange()" placeholder="Link description" rows="2"></textarea>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Link Type</label>
+                <select class="form-select" [(ngModel)]="selectedItem['linkType']" (ngModelChange)="onPropertyChange()">
+                  <option value="external">External Website</option>
+                  <option value="internal">Internal Page</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Open in New Tab</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['openInNewTab']" (ngModelChange)="onPropertyChange()" id="openInNewTab">
+                  <label class="form-check-label" for="openInNewTab">Open link in new browser tab</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Show Icon</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showIcon']" (ngModelChange)="onPropertyChange()" id="showIcon">
+                  <label class="form-check-label" for="showIcon">Display link icon</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Show Description</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showDescription']" (ngModelChange)="onPropertyChange()" id="showDescription">
+                  <label class="form-check-label" for="showDescription">Display link description</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="properties-section">
+              <h6 class="section-title">ICON CUSTOMIZATION</h6>
+              
+              <div class="form-group mb-3">
+                <label class="form-label">Icon</label>
+                <select class="form-select" [(ngModel)]="selectedItem['icon']" (ngModelChange)="onPropertyChange()">
+                  <option value="fas fa-external-link-alt">External Link</option>
+                  <option value="fas fa-link">Link</option>
+                  <option value="fas fa-rocket">Rocket</option>
+                  <option value="fas fa-globe">Globe</option>
+                  <option value="fas fa-home">Home</option>
+                  <option value="fas fa-cog">Settings</option>
+                  <option value="fas fa-user">User</option>
+                  <option value="fas fa-chart-bar">Chart</option>
+                  <option value="fas fa-database">Database</option>
+                  <option value="fas fa-file">File</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Icon Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['iconColor']" (ngModelChange)="onPropertyChange()">
+              </div>
+            </div>
+
+            <div class="properties-section">
+              <h6 class="section-title">STYLING</h6>
+              
+              <div class="form-group mb-3">
+                <label class="form-label">Background Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['backgroundColor']" (ngModelChange)="onPropertyChange()">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Text Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['textColor']" (ngModelChange)="onPropertyChange()">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Border Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['borderColor']" (ngModelChange)="onPropertyChange()">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Border Radius</label>
+                <input type="range" class="form-range" [(ngModel)]="selectedItem['borderRadius']" (ngModelChange)="onPropertyChange()" min="0" max="20" value="8">
+                <small class="text-muted">{{ selectedItem['borderRadius'] || 8 }}px</small>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- KPI Widget Properties -->
+          <ng-container *ngIf="selectedItem['type'] === 'kpi'">
+            <div class="properties-section">
+              <h6 class="section-title">KPI SETTINGS</h6>
+              
+              <!-- Value Formatting -->
+              <div class="form-group mb-3">
+                <label class="form-label">Value Format</label>
+                <select class="form-select" [(ngModel)]="selectedItem['format']" (ngModelChange)="onPropertyChange()">
+                  <option value="number">Number</option>
+                  <option value="currency">Currency</option>
+                  <option value="percentage">Percentage</option>
+                  <option value="decimal">Decimal</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Decimal Places</label>
+                <input type="number" class="form-control" [(ngModel)]="selectedItem['decimalPlaces']" (ngModelChange)="onPropertyChange()" min="0" max="4" value="2">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Prefix</label>
+                <input type="text" class="form-control" [(ngModel)]="selectedItem['prefix']" (ngModelChange)="onPropertyChange()" placeholder="e.g., $, €">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Suffix</label>
+                <input type="text" class="form-control" [(ngModel)]="selectedItem['suffix']" (ngModelChange)="onPropertyChange()" placeholder="e.g., K, M, %">
+              </div>
+
+              <!-- Icon Configuration -->
+              <div class="form-group mb-3">
+                <label class="form-label">Icon</label>
+                <select class="form-select" [(ngModel)]="selectedItem['icon']" (ngModelChange)="onPropertyChange()">
+                  <option value="fas fa-chart-line">📈 Chart Line</option>
+                  <option value="fas fa-dollar-sign">💰 Dollar</option>
+                  <option value="fas fa-users">👥 Users</option>
+                  <option value="fas fa-shopping-cart">🛒 Shopping Cart</option>
+                  <option value="fas fa-trophy">🏆 Trophy</option>
+                  <option value="fas fa-star">⭐ Star</option>
+                  <option value="fas fa-heart">❤️ Heart</option>
+                  <option value="fas fa-fire">🔥 Fire</option>
+                  <option value="fas fa-rocket">🚀 Rocket</option>
+                  <option value="fas fa-gem">💎 Gem</option>
+                  <option value="fas fa-crown">👑 Crown</option>
+                  <option value="fas fa-lightbulb">💡 Lightbulb</option>
+                  <option value="fas fa-bolt">⚡ Bolt</option>
+                  <option value="fas fa-flag">🚩 Flag</option>
+                  <option value="fas fa-target">🎯 Target</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Icon Position</label>
+                <select class="form-select" [(ngModel)]="selectedItem['iconPosition']" (ngModelChange)="onPropertyChange()">
+                  <option value="left">Left</option>
+                  <option value="right">Right</option>
+                  <option value="top">Top</option>
+                  <option value="bottom">Bottom</option>
+                </select>
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Icon Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['iconColor']" (ngModelChange)="onPropertyChange()" value="#007bff">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Icon Size</label>
+                <input type="range" class="form-range" [(ngModel)]="selectedItem['iconSize']" (ngModelChange)="onPropertyChange()" min="16" max="48" value="24">
+                <small class="text-muted">{{ selectedItem['iconSize'] || 24 }}px</small>
+              </div>
+
+              <!-- Trend Configuration -->
+              <div class="form-group mb-3">
+                <label class="form-label">Show Trend</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showTrend']" (ngModelChange)="onPropertyChange()" id="showTrend">
+                  <label class="form-check-label" for="showTrend">Display trend indicator</label>
+                </div>
+              </div>
+
+              <!-- Threshold Configuration -->
+              <div class="form-group mb-3">
+                <label class="form-label">Show Thresholds</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" [(ngModel)]="selectedItem['showThresholds']" (ngModelChange)="onPropertyChange()" id="showThresholds">
+                  <label class="form-check-label" for="showThresholds">Enable threshold indicators</label>
+                </div>
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['showThresholds']">
+                <label class="form-label">Warning Threshold</label>
+                <input type="number" class="form-control" [(ngModel)]="selectedItem['thresholdWarning']" (ngModelChange)="onPropertyChange()" placeholder="Warning level">
+              </div>
+
+              <div class="form-group mb-3" *ngIf="selectedItem['showThresholds']">
+                <label class="form-label">Critical Threshold</label>
+                <input type="number" class="form-control" [(ngModel)]="selectedItem['thresholdCritical']" (ngModelChange)="onPropertyChange()" placeholder="Critical level">
+              </div>
+
+              <!-- Color Customization -->
+              <div class="form-group mb-3">
+                <label class="form-label">Value Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['valueColor']" (ngModelChange)="onPropertyChange()" value="#333">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Title Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['titleColor']" (ngModelChange)="onPropertyChange()" value="#666">
+              </div>
+
+              <div class="form-group mb-3">
+                <label class="form-label">Trend Color</label>
+                <input type="color" class="form-control form-control-color" [(ngModel)]="selectedItem['diffColor']" (ngModelChange)="onPropertyChange()" value="#28a745">
+              </div>
+            </div>
+          </ng-container>
+
+
+
+          <!-- Data Binding Management -->
+          <div class="properties-section">
+            <h6 class="section-title">DATA BINDING</h6>
+            
+            <!-- Current Bindings -->
+            <ng-container *ngIf="selectedItem">
+              <div class="mb-3" *ngIf="hasWidgetBindings(selectedItem['id'])">
+                <label class="form-label">Current Bindings</label>
+                <div class="binding-list">
+                  <div class="binding-item mb-2 p-2 border rounded" 
+                       *ngFor="let binding of getWidgetBindingsSafely(selectedItem['id'])">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                      <small class="text-muted">{{ binding.dataSourceType | titlecase }}</small>
+                      <div class="btn-group btn-group-sm">
+                        <button class="btn btn-sm" 
+                                [ngClass]="binding.isActive ? 'btn-outline-warning' : 'btn-outline-success'"
+                                (click)="toggleBindingActive(binding.id, !binding.isActive)"
+                                [title]="binding.isActive ? 'Deactivate' : 'Activate'">
+                          <i [class]="binding.isActive ? 'fas fa-pause' : 'fas fa-play'"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" 
+                                (click)="deleteDataBinding(binding.id)"
+                                title="Delete">
+                          <i class="fas fa-trash"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="d-flex align-items-center">
+                      <span class="badge me-2" 
+                            [ngClass]="binding.isActive ? 'bg-success' : 'bg-secondary'">
+                        {{ binding.isActive ? 'Active' : 'Inactive' }}
+                      </span>
+                      <small class="text-muted">{{ binding.dataSourceId }}</small>
+                    </div>
+                    <div *ngIf="binding.error" class="mt-1">
+                      <small class="text-danger">{{ binding.error }}</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- No Bindings Message -->
+              <div class="mb-3" *ngIf="!hasWidgetBindings(selectedItem['id'])">
+                <div class="alert alert-warning alert-sm">
+                  <i class="fas fa-info-circle me-1"></i>
+                  <small>No data bindings configured for this widget yet.</small>
+                </div>
+              </div>
+
+              <!-- Enhanced Data Binding Form -->
+              <div class="mb-3">
+                <h6 class="text-primary mb-3">
+                  <i class="fas fa-link me-2"></i>Data Field Mapping
+                </h6>
+                
+                <!-- Loading Indicator -->
+                <div class="loading-indicator mb-3" *ngIf="isDataLoading">
+                  <div class="d-flex align-items-center">
+                    <div class="spinner-border spinner-border-sm me-2" role="status">
+                      <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <span class="text-primary">Processing data...</span>
+                  </div>
+                  
+                  <!-- Progress Bar -->
+                  <div class="progress mt-2" *ngIf="loadedDataPercentage > 0">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                         role="progressbar" 
+                         [style.width.%]="loadedDataPercentage"
+                         [attr.aria-valuenow]="loadedDataPercentage" 
+                         aria-valuemin="0" 
+                         aria-valuemax="100">
+                      {{ loadedDataPercentage }}%
+                    </div>
+                  </div>
+                  
+                  <small class="text-muted">
+                    Processing data in chunks to maintain performance...
+                  </small>
+                </div>
+
+                <!-- Data Source Selection -->
+                <div class="row mb-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Data Source Type</label>
+                    <select class="form-select" 
+                            [(ngModel)]="newBindingType" 
+                            (change)="onBindingTypeChange()">
+                              <option value="">Select Data Source Type</option>
+                              <option value="api">API Endpoint</option>
+                              <option value="database">Database Connection</option>
+                              <option value="file">File Upload</option>
+                    </select>
+                  </div>
+                  
+                  <div class="col-md-6">
+                    <label class="form-label">Data Source</label>
+                    <select class="form-select" 
+                            [(ngModel)]="newBindingSource" 
+                            (change)="onDataSourceChange()"
+                            [disabled]="!newBindingType">
+                      <option value="">Select Data Source</option>
+                      <option *ngFor="let source of availableDataSources" 
+                              [value]="source.id">
+                        {{ source.name }}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Data Field Mapping when selected widget is a chart -->
+                <div class="row mb-3" *ngIf="newBindingSource && availableFields.length > 0">
+                  <!-- X-Axis Field Selection -->
+                  <div class="col-md-12">
+                    <label class="form-label">X-Axis Field</label>
+                    <div class="d-flex gap-2 mb-2">
+                      <select class="form-select" 
+                              [(ngModel)]="newBindingXAxis" 
+                              (change)="validateBindingForm()"
+                              searchable>
+                        <option value="">Select X-Axis Field</option>
+                        <option *ngFor="let field of availableFields" 
+                                [value]="field">
+                          {{ field }}
+                        </option>
+                      </select>
+                      <button type="button" 
+                              class="btn btn-outline-primary btn-sm"
+                              (click)="addXAxisField()"
+                              [disabled]="!newBindingXAxis || selectedXAxisFields.includes(newBindingXAxis)"
+                              title="Add X-Axis field">
+                        <i class="fas fa-plus"></i>
+                      </button>
+                    </div>
+                    
+                    <!-- Selected X-Axis Fields List -->
+                    <div class="selected-fields-list" *ngIf="selectedXAxisFields.length > 0">
+                      <small class="text-muted d-block mb-2">Selected X-Axis Fields:</small>
+                      <div class="field-item" *ngFor="let field of selectedXAxisFields; let i = index">
+                        <span class="field-name">{{ field }}</span>
+                        <button type="button" 
+                                class="btn-remove-field"
+                                (click)="removeXAxisField(i)"
+                                title="Remove field">
+                          <i class="fas fa-times"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <!-- Y-Axis Field Selection -->
+                  <div class="col-md-12">
+                    <label class="form-label">Y-Axis Fields (Multi-Series)</label>
+                    <div class="d-flex gap-2 mb-2">
+                      <select class="form-select" 
+                              [(ngModel)]="newBindingYAxis" 
+                              (change)="validateBindingForm()"
+                              searchable>
+                        <option value="">Select Y-Axis Field</option>
+                        <option *ngFor="let field of availableFields" 
+                                [value]="field">
+                          {{ field }}
+                        </option>
+                      </select>
+                      <button type="button" 
+                              class="btn btn-outline-success btn-sm"
+                              (click)="addYAxisField()"
+                              [disabled]="!newBindingYAxis || selectedYAxisFields.includes(newBindingYAxis) || selectedYAxisFields.length >= maxYAxisFields"
+                              title="Add Y-Axis field">
+                        <i class="fas fa-plus"></i>
+                      </button>
+                    </div>
+                    
+                    <!-- Selected Y-Axis Fields List -->
+                    <div class="selected-fields-list" *ngIf="selectedYAxisFields.length > 0">
+                      <small class="text-muted d-block mb-2">Selected Y-Axis Fields:</small>
+                      <div class="field-item" *ngFor="let field of selectedYAxisFields; let i = index">
+                        <span class="field-name">{{ field }}</span>
+                        <button type="button" 
+                                class="btn-remove-field"
+                                (click)="removeYAxisField(i)"
+                                title="Remove field">
+                          <i class="fas fa-times"></i>
+                        </button>
+                      </div>
+                    </div>
+                    
+                    <!-- Field Count and Limits -->
+                    <small class="form-text text-muted">
+                      Selected: {{ selectedYAxisFields.length }} / {{ maxYAxisFields }} fields
+                    </small>
+                    
+                    <!-- Multi-Series Mode Indicator -->
+                    <div *ngIf="selectedYAxisFields.length > 1" class="alert alert-info mt-2 py-2">
+                      <i class="fas fa-info-circle me-1"></i>
+                      <small>Multi-series mode enabled - chart will display multiple data series</small>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Real-Time Configuration -->
+                <div class="mb-3" *ngIf="newBindingSource && availableFields.length > 0">
+                  <h6 class="text-primary mb-3">
+                    <i class="fas fa-sync-alt me-2"></i>Real-Time Configuration
+                  </h6>
+                  
+                  <div class="row mb-3">
+                    <div class="col-md-6">
+                      <label class="form-label">Update Frequency</label>
+                      <select class="form-select" 
+                              [(ngModel)]="newBindingUpdateFrequency"
+                              searchable>
+                        <option value="manual">Manual Refresh</option>
+                        <option value="5">Every 5 seconds</option>
+                        <option value="10">Every 10 seconds</option>
+                        <option value="30">Every 30 seconds</option>
+                        <option value="60">Every 1 minute</option>
+                        <option value="300">Every 5 minutes</option>
+                      </select>
+                    </div>
+                    
+                    <div class="col-md-6">
+                      <label class="form-label">Data Limit</label>
+                      <select class="form-select" 
+                              [(ngModel)]="newBindingDataLimit"
+                              searchable>
+                        <option value="50">50 records</option>
+                        <option value="100">100 records</option>
+                        <option value="200">200 records</option>
+                        <option value="500">500 records</option>
+                        <option value="1000">1000 records</option>
+                        <option value="all">All records</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Widget Type Selection -->
+                <div class="mb-3">
+                  <h6 class="text-primary mb-3">
+                    <i class="fas fa-chart-bar me-2"></i>Widget Configuration
+                  </h6>
+                  
+                  <div class="row mb-3">
+                    <div class="col-md-6">
+                      <label class="form-label">Chart Type</label>
+                      <select class="form-select" 
+                              [(ngModel)]="selectedItem['chartType']"
+                              (change)="onChartTypeChange()"
+                              searchable>
+                        <option value="bar">Bar Chart</option>
+                        <option value="line">Line Chart</option>
+                        <option value="pie">Pie Chart</option>
+                        <option value="donut">Donut Chart</option>
+                        <option value="area">Area Chart</option>
+                        <option value="scatter">Scatter Plot</option>
+                        <option value="stacked">Stacked Bar</option>
+                      </select>
+                    </div>
+                    
+                    <div class="col-md-6">
+                      <label class="form-label">Color Theme</label>
+                      <select class="form-select" 
+                              [(ngModel)]="selectedItem['colorTheme']"
+                              searchable>
+                        <option value="default">Default</option>
+                        <option value="blue">Blue</option>
+                        <option value="green">Green</option>
+                        <option value="red">Red</option>
+                        <option value="purple">Purple</option>
+                        <option value="orange">Orange</option>
+                        <option value="teal">Teal</option>
+                        <option value="pink">Pink</option>
+                        <option value="indigo">Indigo</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Power BI Features -->
+                <div class="mb-3" *ngIf="selectedItem['type'] === 'chart'">
+                  <h6 class="text-primary mb-3">
+                    <i class="fas fa-magic me-2"></i>Power BI Features
+                  </h6>
+                  
+                  <div class="row mb-3">
+                    <div class="col-md-6">
+                      <label class="form-label">Data Sampling</label>
+                      <select class="form-select" 
+                              [(ngModel)]="selectedItem['samplingMethod']"
+                              searchable>
+                        <option value="none">No Sampling</option>
+                        <option value="random">Random Sampling</option>
+                        <option value="systematic">Systematic Sampling</option>
+                        <option value="stratified">Stratified Sampling</option>
+                      </select>
+                    </div>
+                    
+                    <div class="col-md-6">
+                      <label class="form-label">Export Format</label>
+                      <select class="form-select" 
+                              [(ngModel)]="selectedItem['exportFormats']"
+                              multiple
+                              searchable>
+                        <option value="csv">CSV</option>
+                        <option value="excel">Excel</option>
+                        <option value="pdf">PDF</option>
+                        <option value="image">Image (PNG/JPG)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Create Binding Button -->
+                <button class="btn btn-primary btn-sm w-100" 
+                        (click)="createNewBindingWithFields()"
+                        [disabled]="!canCreateBinding()"
+                        title="Create data binding with selected fields">
+                  <i class="fas fa-link me-2"></i>Create Data Binding
+                </button>
+              </div>
+
+              <!-- Data Preview Section -->
+              <div class="mb-3" *ngIf="showDataPreviewSection && dataSourcePreview">
+                <div class="card border-info">
+                  <div class="card-header bg-info text-white py-2">
+                    <h6 class="mb-0">
+                      <i class="fas fa-table me-2"></i>
+                      Data Preview: {{ dataSourcePreview.dataSourceId }}
+                    </h6>
+                    <button class="btn-close btn-close-white float-end" 
+                            (click)="showDataPreviewSection = false"
+                            title="Close preview">
+                    </button>
+                  </div>
+                  <div class="card-body p-3">
+                    <!-- Data Structure Info -->
+                    <div class="mb-3">
+                      <h6 class="text-muted mb-2">Data Structure</h6>
+                      <div class="row g-2">
+                        <div class="col-6">
+                          <small class="text-muted">Type:</small>
+                          <div class="badge bg-secondary">{{ dataSourcePreview.type }}</div>
+                        </div>
+                        <div class="col-6">
+                          <small class="text-muted">Total Rows:</small>
+                          <div class="badge bg-info">{{ dataSourcePreview.totalRows }}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Columns Information -->
+                    <div class="mb-3" *ngIf="dataSourcePreview.columns?.length > 0">
+                      <h6 class="text-muted mb-2">Available Columns</h6>
+                      <div class="table-responsive">
+                        <table class="table table-sm table-bordered">
+                          <thead class="table-light">
+                            <tr>
+                              <th>Column Name</th>
+                              <th>Data Type</th>
+                              <th>Sample Value</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr *ngFor="let column of dataSourcePreview.columns">
+                              <td>
+                                <code>{{ column.name }}</code>
+                              </td>
+                              <td>
+                                <span class="badge" 
+                                      [ngClass]="{
+                                        'bg-primary': column.type === 'string',
+                                        'bg-success': column.type === 'number',
+                                        'bg-warning': column.type === 'boolean',
+                                        'bg-info': column.type === 'object',
+                                        'bg-secondary': column.type === 'array'
+                                      }">
+                                  {{ column.type }}
+                                </span>
+                              </td>
+                              <td>
+                                <small class="text-muted">
+                                  {{ safeToString(column.sampleValue) | slice:0:30 }}{{ safeToString(column.sampleValue).length > 30 ? '...' : '' }}
+                                </small>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <!-- Sample Data -->
+                    <div class="mb-3" *ngIf="dataSourcePreview.sampleData?.length > 0">
+                      <h6 class="text-muted mb-2">Sample Data (First {{ dataSourcePreview.sampleData.length }} rows)</h6>
+                      <div class="table-responsive" style="max-height: 200px; overflow-y: auto;">
+                        <table class="table table-sm table-striped">
+                          <thead class="table-light sticky-top">
+                            <tr>
+                              <th *ngFor="let column of dataSourcePreview.columns">{{ column.name }}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr *ngFor="let row of dataSourcePreview.sampleData">
+                              <td *ngFor="let column of dataSourcePreview.columns">
+                                <small class="text-muted">
+                                  {{ safeToString(row[column.name]) | slice:0:20 }}{{ safeToString(row[column.name]).length > 20 ? '...' : '' }}
+                                </small>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <!-- Help Text -->
+                    <div class="alert alert-info alert-sm mb-0">
+                      <i class="fas fa-lightbulb me-1"></i>
+                      <small>
+                        Use the column names above to map your data to widget properties. 
+                        For charts, typically map a text column to X-Axis and a number column to Y-Axis.
+                      </small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
+
+            <!-- Help Text -->
+            <div class="alert alert-info alert-sm">
+              <i class="fas fa-info-circle me-1"></i>
+              <small>Data bindings connect widgets to data sources for real-time updates. Create bindings to enable live data in your widgets.</small>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="properties-actions">
+            <button class="btn btn-danger btn-sm w-100" (click)="removeItem(selectedItem)">
+              <i class="fas fa-trash me-1"></i> Remove Widget
+            </button>
+          </div>
+        </div>
+
+        <div class="no-selection" *ngIf="!selectedItem">
+          <div class="text-center text-muted py-4">
+            <i class="fas fa-chart-line fa-2x mb-3"></i>
+            <p>Select a widget to configure its properties</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+    <footer class="border-top small text-muted px-3 py-2">
+    Canvas size: 24x500 | Grid: 8px | Widgets: {{ items.length }}
+  </footer>
+  
+  <!-- AI Assistant Modal -->
+  <div class="modal fade" id="aiAssistantModal" tabindex="-1" aria-labelledby="aiAssistantModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="aiAssistantModalLabel">
+            <i class="fas fa-robot me-2"></i>AI Assistant
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-0">
+          <app-ai-assistant></app-ai-assistant>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Template Library Modal -->
+  <div class="modal fade" id="templateLibraryModal" tabindex="-1" aria-labelledby="templateLibraryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="templateLibraryModalLabel">
+            <i class="fas fa-layer-group me-2"></i>Dashboard Templates
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-0">
+          <app-template-library></app-template-library>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Management Modal -->
+  <div class="modal fade" id="dataManagementModal" tabindex="-1" aria-labelledby="dataManagementModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="dataManagementModalLabel">
+            <i class="fas fa-database me-2"></i>Data Management
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-0">
+          <app-data-management></app-data-management>
+        </div>
+      </div>
+    </div>
+  </div>

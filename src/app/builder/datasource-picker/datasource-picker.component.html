@@ -1,0 +1,173 @@
+<div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,.5);">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Select or Create Data Source</h5>
+        <button type="button" class="btn-close" (click)="closed.emit()" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <ng-container *ngIf="step==='select'; else configureStep">
+          <div class="mb-3"><strong>Select Data Source Type</strong></div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="ds-card" (click)="pickKind('postgres')">
+                <div class="ds-icon-circle">
+                  <i class="fas fa-database"></i>
+                </div>
+                <h6>PostgreSQL</h6>
+                <small class="text-muted">Connect to PostgreSQL database</small>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="ds-card" (click)="pickKind('mysql')">
+                <div class="ds-icon-circle">
+                  <i class="fas fa-database"></i>
+                </div>
+                <h6>MySQL</h6>
+                <small class="text-muted">Connect to MySQL database</small>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="ds-card" (click)="pickKind('mongodb')">
+                <div class="ds-icon-circle">
+                  <i class="fas fa-leaf"></i>
+                </div>
+                <h6>MongoDB</h6>
+                <small class="text-muted">Connect to MongoDB database</small>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="ds-card" (click)="pickKind('api')">
+                <div class="ds-icon-circle">
+                  <i class="fas fa-globe"></i>
+                </div>
+                <h6>REST API</h6>
+                <small class="text-muted">Connect to REST API endpoint</small>
+              </div>
+            </div>
+          </div>
+          <hr class="my-4"/>
+          <div>
+            <div class="mb-2 text-muted">Existing Data Sources</div>
+            <ul class="list-group">
+              <li class="list-group-item d-flex justify-content-between align-items-center" *ngFor="let ds of existing">
+                <div class="d-flex align-items-center">
+                  <i [class]="getDataSourceIcon(ds.kind)" class="me-2 text-primary"></i>
+                  <span>{{ ds.name }} <small class="text-muted">({{ ds.kind }})</small></span>
+                </div>
+                <div class="d-flex gap-2">
+                  <button class="btn btn-sm btn-outline-danger" (click)="delete(ds.id)" title="Delete">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-primary" (click)="choose(ds.id)">
+                    <i class="fas fa-check"></i> Use
+                  </button>
+                </div>
+              </li>
+              <li class="list-group-item text-muted text-center" *ngIf="existing.length===0">
+                <i class="fas fa-database me-2"></i>No data sources yet.
+              </li>
+            </ul>
+          </div>
+          <div class="d-flex justify-content-end mt-3">
+            <button class="btn btn-primary" type="button" [disabled]="!selectedKind" (click)="goNext()">Next</button>
+          </div>
+        </ng-container>
+        <ng-template #configureStep>
+          <form [formGroup]="form" (ngSubmit)="goNext()" class="vstack gap-2">
+            <div class="d-flex align-items-center justify-content-between">
+              <div><strong>{{ selectedKind | titlecase }}</strong></div>
+              <button type="button" class="btn btn-link" (click)="backToSelect()">Previous</button>
+            </div>
+            <input class="form-control" formControlName="name" placeholder="Name" />
+            <ng-container [ngSwitch]="selectedKind">
+              <div *ngSwitchCase="'api'">
+                <label class="form-label mt-2">Base URL</label>
+                <input class="form-control" formControlName="endpoint" placeholder="https://api.example.com/v1" />
+                <div class="row mt-3 g-3 align-items-end">
+                  <div class="col-md-6">
+                    <label class="form-label">Authentication Type</label>
+                    <select class="form-select" formControlName="authType">
+                      <option value="none">None</option>
+                      <option value="apiKey">API Key</option>
+                      <option value="bearer">Bearer Token</option>
+                      <option value="basic">Basic Auth</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6" *ngIf="form.value.authType==='apiKey' || form.value.authType==='bearer'">
+                    <label class="form-label">API Key / Token</label>
+                    <input class="form-control" [placeholder]="form.value.authType==='apiKey' ? 'Enter your API key' : 'Enter your token'" 
+                           [formControlName]="form.value.authType==='apiKey' ? 'apiKey' : 'token'" />
+                  </div>
+                  <ng-container *ngIf="form.value.authType==='basic'">
+                    <div class="col-md-3">
+                      <label class="form-label">Username</label>
+                      <input class="form-control" formControlName="basicUser" />
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label">Password</label>
+                      <input type="password" class="form-control" formControlName="basicPass" />
+                    </div>
+                  </ng-container>
+                </div>
+              </div>
+              <div *ngSwitchCase="'postgres'">
+                <div class="row g-2">
+                  <div class="col-6"><input class="form-control" formControlName="host" placeholder="Host" /></div>
+                  <div class="col-6"><input type="number" class="form-control" formControlName="port" placeholder="Port" /></div>
+                  <div class="col-6"><input class="form-control" formControlName="database" placeholder="Database" /></div>
+                  <div class="col-6"><input class="form-control" formControlName="user" placeholder="User" /></div>
+                  <div class="col-12"><input type="password" class="form-control" formControlName="password" placeholder="Password" /></div>
+                </div>
+                <div class="text-muted small">Testing requires backend; not available yet.</div>
+              </div>
+              <div *ngSwitchCase="'mysql'">
+                <div class="row g-2">
+                  <div class="col-6"><input class="form-control" formControlName="host" placeholder="Host" /></div>
+                  <div class="col-6"><input type="number" class="form-control" formControlName="port" placeholder="Port" /></div>
+                  <div class="col-6"><input class="form-control" formControlName="database" placeholder="Database" /></div>
+                  <div class="col-6"><input class="form-control" formControlName="user" placeholder="User" /></div>
+                  <div class="col-12"><input type="password" class="form-control" formControlName="password" placeholder="Password" /></div>
+                </div>
+                <div class="text-muted small">Testing requires backend; not available yet.</div>
+              </div>
+              <div *ngSwitchCase="'mongodb'">
+                <input class="form-control" formControlName="mongoUri" placeholder="MongoDB URI (mongodb+srv://...)" />
+                <div class="text-muted small">Testing requires backend; not available yet.</div>
+              </div>
+            </ng-container>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Next</button>
+            </div>
+          </form>
+          <div *ngIf="step==='test'" class="vstack gap-3">
+            <div class="fs-5 fw-semibold">Test Connection</div>
+            <div class="p-3 bg-light rounded-3 d-flex align-items-center gap-2">
+              <i class="fas fa-plug text-primary"></i>
+              <span *ngIf="!testResult" class="text-muted">Ready to test connection</span>
+              <span *ngIf="testResult && testResult.ok" class="text-success">
+                <i class="fas fa-check-circle me-1"></i>OK - {{ testResult.message }}<ng-container *ngIf="testResult.elapsedMs"> ({{ testResult.elapsedMs }} ms)</ng-container>
+              </span>
+              <span *ngIf="testResult && !testResult.ok" class="text-danger">
+                <i class="fas fa-exclamation-circle me-1"></i>{{ testResult.message }}
+              </span>
+            </div>
+            <div>
+              <button class="btn btn-primary" (click)="testApiConnection()" [disabled]="testing" type="button">
+                <i class="fas fa-sync-alt me-1" [class.fa-spin]="testing"></i> Test Connection
+              </button>
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+              <button class="btn btn-outline-secondary" type="button" (click)="goPrev()">
+                <i class="fas fa-arrow-left me-1"></i> Previous
+              </button>
+              <button class="btn btn-success" type="button" (click)="create()">
+                <i class="fas fa-plus me-1"></i> Create Data Source
+              </button>
+            </div>
+          </div>
+        </ng-template>
+      </div>
+    </div>
+  </div>
+</div>

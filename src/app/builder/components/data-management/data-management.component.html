@@ -1,0 +1,1230 @@
+<div class="data-management">
+  <!-- Header -->
+  <div class="dm-header">
+    <h5 class="mb-0">
+      <i class="fas fa-database me-2"></i>Data Management
+    </h5>
+    <div class="dm-actions">
+      <button class="btn btn-sm btn-outline-secondary" 
+              (click)="showAdvancedOptions = !showAdvancedOptions">
+        <i class="fas fa-cog me-1"></i>
+        {{ showAdvancedOptions ? 'Hide' : 'Show' }} Advanced
+      </button>
+    </div>
+  </div>
+
+  <!-- Tab Navigation -->
+  <ul class="nav nav-tabs nav-fill mb-3" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" 
+              [class.active]="activeTab === 'files'"
+              (click)="activeTab = 'files'"
+              type="button">
+        <i class="fas fa-file-upload me-1"></i>
+        File Upload
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" 
+              [class.active]="activeTab === 'database'"
+              (click)="activeTab = 'database'"
+              type="button">
+        <i class="fas fa-database me-1"></i>
+        Database
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" 
+              [class.active]="activeTab === 'api'"
+              (click)="activeTab = 'api'"
+              type="button">
+        <i class="fas fa-globe me-1"></i>
+        API Management
+      </button>
+    </li>
+         <li class="nav-item" role="presentation">
+       <button class="nav-link" 
+               [class.active]="activeTab === 'binding'"
+               (click)="activeTab = 'binding'"
+               type="button">
+         <i class="fas fa-link me-1"></i>
+         Data Binding
+       </button>
+     </li>
+     <li class="nav-item" role="presentation">
+       <button class="nav-link" 
+               [class.active]="activeTab === 'realtime'"
+               (click)="activeTab = 'realtime'"
+               type="button">
+         <i class="fas fa-bolt me-1"></i>
+         Real-Time Data
+       </button>
+     </li>
+  </ul>
+
+  <!-- Tab Content -->
+  <div class="tab-content">
+    
+    <!-- File Upload Tab -->
+    <div class="tab-pane fade" 
+         [class.show]="activeTab === 'files'"
+         [class.active]="activeTab === 'files'"
+         role="tabpanel">
+      
+      <!-- Upload Progress Indicator -->
+      <div class="card mb-3 upload-progress" *ngIf="showProgress && uploadProgress">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <h6 class="card-title mb-0">
+              <i [class]="getProgressIcon(uploadProgress.status)" class="me-2"></i>
+              {{ getProgressStatusText(uploadProgress.status) }}
+            </h6>
+            <button class="btn btn-sm btn-outline-danger" 
+                    (click)="cancelUpload()"
+                    *ngIf="uploadProgress.status === 'uploading' || uploadProgress.status === 'processing'">
+              <i class="fas fa-times me-1"></i>Cancel
+            </button>
+          </div>
+          
+          <div class="mb-2">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <small class="text-muted">{{ uploadProgress.fileName }}</small>
+              <small class="text-muted">{{ uploadProgress.percentage.toFixed(1) }}%</small>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar" 
+                   [class]="getProgressBarColor(uploadProgress.status)"
+                   [style.width.%]="uploadProgress.percentage"
+                   role="progressbar"
+                   [attr.aria-valuenow]="uploadProgress.percentage"
+                   aria-valuemin="0"
+                   aria-valuemax="100">
+              </div>
+            </div>
+          </div>
+          
+          <div class="row text-center">
+            <div class="col-4">
+              <small class="text-muted d-block">File Size</small>
+              <small class="fw-bold">{{ formatFileSize(uploadProgress.fileSize) }}</small>
+            </div>
+            <div class="col-4" *ngIf="uploadProgress.speed">
+              <small class="text-muted d-block">Speed</small>
+              <small class="fw-bold">{{ getUploadSpeed(uploadProgress.speed) }}</small>
+            </div>
+            <div class="col-4" *ngIf="uploadProgress.estimatedTimeRemaining">
+              <small class="text-muted d-block">ETA</small>
+              <small class="fw-bold">{{ getEstimatedTime(uploadProgress.estimatedTimeRemaining) }}</small>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- File Upload Form -->
+      <div class="card mb-4">
+        <div class="card-body">
+          <h6 class="card-title">Upload Data File</h6>
+          
+          <div class="row">
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Select File</label>
+                <input type="file" 
+                       class="form-control" 
+                       (change)="onFileSelected($event)"
+                       accept=".csv,.json,.xlsx,.xls">
+                <small class="text-muted">Supported: CSV, JSON, Excel files</small>
+              </div>
+              
+              <div class="mb-3" *ngIf="selectedFile">
+                <div class="d-flex align-items-center">
+                  <i [class]="getFileTypeIcon(selectedFile.name)" class="me-2"></i>
+                  <span>{{ selectedFile.name }}</span>
+                  <small class="text-muted ms-2">({{ formatFileSize(selectedFile.size) }})</small>
+                </div>
+              </div>
+            </div>
+            
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Processing Options</label>
+                
+                <div class="form-check mb-2">
+                  <input class="form-check-input" 
+                         type="checkbox" 
+                         [(ngModel)]="fileProcessingOptions.hasHeader"
+                         id="hasHeader">
+                  <label class="form-check-label" for="hasHeader">
+                    File has header row
+                  </label>
+                </div>
+                
+                <div class="mb-2" *ngIf="fileProcessingOptions.hasHeader">
+                  <label class="form-label small">Delimiter</label>
+                  <select class="form-select form-select-sm" 
+                          [(ngModel)]="fileProcessingOptions.delimiter">
+                    <option value=",">Comma (,)</option>
+                    <option value=";">Semicolon (;)</option>
+                    <option value="\t">Tab</option>
+                    <option value="|">Pipe (|)</option>
+                  </select>
+                </div>
+                
+                <div class="mb-2">
+                  <label class="form-label small">Max Rows</label>
+                  <input type="number" 
+                         class="form-control form-control-sm" 
+                         [(ngModel)]="fileProcessingOptions.maxRows"
+                         min="1" 
+                         max="10000">
+                </div>
+                
+                <div class="form-check">
+                  <input class="form-check-input" 
+                         type="checkbox" 
+                         [(ngModel)]="fileProcessingOptions.skipEmptyRows"
+                         id="skipEmptyRows">
+                  <label class="form-check-label" for="skipEmptyRows">
+                    Skip empty rows
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="text-end">
+            <button class="btn btn-primary" 
+                    (click)="uploadFile()"
+                    [disabled]="!selectedFile || isUploading">
+              <i class="fas fa-upload me-1"></i>
+              {{ isUploading ? 'Processing...' : 'Upload & Process' }}
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Upload History -->
+      <div class="card">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="card-title mb-0">Upload History</h6>
+            <button class="btn btn-sm btn-outline-danger" 
+                    (click)="clearUploadHistory()"
+                    [disabled]="uploadResults.length === 0">
+              <i class="fas fa-trash me-1"></i>Clear All
+            </button>
+          </div>
+          
+          <div class="upload-results">
+            <div class="upload-result-item" *ngFor="let result of uploadResults">
+              <div class="result-header">
+                <div class="result-info">
+                  <i [class]="getFileTypeIcon(result.fileName)" class="me-2"></i>
+                  <strong>{{ result.fileName }}</strong>
+                  <small class="text-muted ms-2">({{ formatFileSize(result.fileSize) }})</small>
+                </div>
+                <div class="result-meta">
+                  <span class="badge bg-success" *ngIf="result.success">Success</span>
+                  <span class="badge bg-danger" *ngIf="!result.success">Failed</span>
+                  <small class="text-muted ms-2">{{ result.uploadTime | date:'short' }}</small>
+                </div>
+              </div>
+              
+              <div class="result-details" *ngIf="result.success">
+                <div class="row">
+                  <div class="col-md-3">
+                    <small class="text-muted">Records: {{ result.recordCount }}</small>
+                  </div>
+                  <div class="col-md-6">
+                    <small class="text-muted">Columns: {{ result.columns?.join(', ') }}</small>
+                  </div>
+                  <div class="col-md-3 text-end">
+                    <button class="btn btn-sm btn-outline-info me-1" 
+                            (click)="openDataPreview(result)"
+                            title="Preview Data"
+                            *ngIf="result.success && result.data && result.data.length > 0">
+                      <i class="fas fa-eye"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-primary me-1" 
+                            (click)="exportToCSV(result)"
+                            title="Export to CSV">
+                      <i class="fas fa-download"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" 
+                            (click)="deleteUploadResult(result)"
+                            title="Delete">
+                      <i class="fas fa-trash"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="result-error" *ngIf="!result.success">
+                <small class="text-danger">{{ result.error }}</small>
+              </div>
+            </div>
+            
+            <div class="empty-state" *ngIf="uploadResults.length === 0">
+              <div class="text-center py-4">
+                <i class="fas fa-file-upload text-muted mb-3" style="font-size: 2rem;"></i>
+                <h6 class="text-muted">No Files Uploaded</h6>
+                <p class="text-muted small">Upload a file to get started with data analysis.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Database Tab -->
+    <div class="tab-pane fade" 
+         [class.show]="activeTab === 'database'"
+         [class.active]="activeTab === 'database'"
+         role="tabpanel">
+      
+      <!-- Database Connections Section -->
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <h5 class="mb-0">
+            <i class="fas fa-database me-2"></i>
+            Database Connections
+            <span class="badge bg-success ms-2" *ngIf="databaseConnections.length > 0">
+              {{ databaseConnections.length }} Active
+            </span>
+          </h5>
+          <div>
+            <span class="badge bg-info me-2" title="Backend API Status">
+              <i class="fas fa-server me-1"></i>
+              Backend Connected
+            </span>
+            <button class="btn btn-primary btn-sm" (click)="showNewConnectionForm()">
+              <i class="fas fa-plus me-1"></i>
+              New Connection
+            </button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="card-title mb-0">Database Connections</h6>
+            <div>
+              <button class="btn btn-sm btn-outline-secondary me-2" 
+                      (click)="exportConnections()">
+                <i class="fas fa-download me-1"></i>Export
+              </button>
+              <input type="file" 
+                     class="d-none" 
+                     #importFile
+                     (change)="importConnections($event)"
+                     accept=".json">
+              <button class="btn btn-sm btn-outline-secondary me-2" 
+                      (click)="importFile.click()">
+                <i class="fas fa-upload me-1"></i>Import
+              </button>
+              <button class="btn btn-sm btn-primary" 
+                      (click)="showNewConnectionForm()">
+                <i class="fas fa-plus me-1"></i>New Connection
+              </button>
+            </div>
+          </div>
+          
+          <!-- Connection Form -->
+          <div class="connection-form" *ngIf="showConnectionForm">
+            <div class="card border-primary">
+              <div class="card-body">
+                <h6 class="card-title">{{ isEditingConnection ? 'Edit Database Connection' : 'New Database Connection' }}</h6>
+                
+                <div class="row">
+                  <div class="col-md-6">
+                    <div class="mb-3">
+                      <label class="form-label">Connection Name</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [(ngModel)]="newConnection.name"
+                             placeholder="My Database">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">Database Type</label>
+                      <select class="form-select" [(ngModel)]="newConnection.type">
+                        <option value="postgres">PostgreSQL</option>
+                        <option value="mysql">MySQL</option>
+                        <option value="mongodb">MongoDB</option>
+                        <option value="mssql">SQL Server</option>
+                      </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">Host</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [(ngModel)]="newConnection.host"
+                             placeholder="localhost">
+                    </div>
+                  </div>
+                  
+                  <div class="col-md-6">
+                    <div class="mb-3">
+                      <label class="form-label">Port</label>
+                      <input type="number" 
+                             class="form-control" 
+                             [(ngModel)]="newConnection.port"
+                             placeholder="5432">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">Database Name</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [(ngModel)]="newConnection.database"
+                             placeholder="mydb">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">Username</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [(ngModel)]="newConnection.username"
+                             placeholder="user">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">Password</label>
+                      <input type="password" 
+                             class="form-control" 
+                             [(ngModel)]="newConnection.password"
+                             [placeholder]="isEditingConnection ? 'Leave blank to keep current password' : 'password'">
+                      <small class="form-text text-muted" *ngIf="isEditingConnection">
+                        Leave blank to keep the current password
+                      </small>
+                    </div>
+                  </div>
+                </div>
+                
+                <div class="form-check mb-3">
+                  <input class="form-check-input" 
+                         type="checkbox" 
+                         [(ngModel)]="newConnection.ssl"
+                         id="useSSL">
+                  <label class="form-check-label" for="useSSL">
+                    Use SSL connection
+                  </label>
+                </div>
+                
+                <div class="text-end">
+                  <button class="btn btn-secondary me-2" 
+                          (click)="cancelDatabaseConnectionForm()">
+                    Cancel
+                  </button>
+                  <button class="btn btn-primary" 
+                          (click)="createDatabaseConnection()">
+                    <i class="fas fa-save me-1"></i> {{ isEditingConnection ? 'Update' : 'Create' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Connections List -->
+          <div class="connections-list">
+            <div class="connection-item" *ngFor="let conn of databaseConnections">
+              <div class="connection-header">
+                <div class="connection-info">
+                  <i [class]="getDatabaseIcon(conn.type)" class="me-2"></i>
+                  <strong>{{ conn.name }}</strong>
+                  <span class="badge bg-secondary ms-2">{{ conn.type }}</span>
+                  <span class="badge" 
+                        [ngClass]="conn.active ? 'bg-success' : 'bg-light text-dark'">
+                    {{ conn.active ? 'Active' : 'Inactive' }}
+                  </span>
+                </div>
+                <div class="connection-actions">
+                  <button class="btn btn-sm btn-outline-primary me-1" 
+                          (click)="testConnection(conn)"
+                          title="Test Connection">
+                    <i class="fas fa-plug"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-info me-1" 
+                          (click)="getDatabaseSchema(conn)"
+                          title="View Schema">
+                    <i class="fas fa-table"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-warning me-1" 
+                          (click)="editDatabaseConnection(conn)"
+                          title="Edit Connection">
+                    <i class="fas fa-edit"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-success me-1" 
+                          (click)="selectedConnection = conn"
+                          title="Select for Query">
+                    <i class="fas fa-play"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger" 
+                          (click)="deleteDatabaseConnection(conn.id!)"
+                          *ngIf="conn.id"
+                          title="Delete Connection">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+              
+              <div class="connection-details">
+                <small class="text-muted">
+                  {{ conn.host }}:{{ conn.port }} / {{ conn.database }}
+                </small>
+                <small class="text-muted ms-3" *ngIf="conn.lastConnected">
+                  Last connected: {{ conn.lastConnected | date:'short' }}
+                </small>
+              </div>
+            </div>
+            
+            <div class="empty-state" *ngIf="databaseConnections.length === 0">
+              <div class="text-center py-4">
+                <i class="fas fa-database text-muted mb-3" style="font-size: 2rem;"></i>
+                <h6 class="text-muted">No Database Connections</h6>
+                <p class="text-muted small">Create a connection to start querying databases.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Query Editor -->
+      <div class="card" *ngIf="selectedConnection">
+        <div class="card-body">
+          <h6 class="card-title">Query Editor - {{ selectedConnection.name }}</h6>
+          
+          <div class="mb-3">
+            <label class="form-label">SQL Query</label>
+            <textarea class="form-control" 
+                      rows="4" 
+                      [(ngModel)]="queryText"
+                      placeholder="SELECT * FROM table_name WHERE condition">
+            </textarea>
+          </div>
+          
+          <div class="text-end mb-3">
+            <button class="btn btn-primary" 
+                    (click)="executeQuery()"
+                    [disabled]="!queryText.trim() || isExecutingQuery">
+              <i class="fas fa-play me-1"></i>
+              {{ isExecutingQuery ? 'Executing...' : 'Execute Query' }}
+            </button>
+          </div>
+          
+          <!-- Query Results -->
+          <div class="query-results" *ngIf="queryResults.length > 0">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="mb-0">Query Results</h6>
+              <button class="btn btn-sm btn-outline-secondary" 
+                      (click)="clearQueryResults()">
+                <i class="fas fa-trash me-1"></i>Clear
+              </button>
+            </div>
+            
+            <div class="query-result-item" *ngFor="let result of queryResults">
+              <div class="result-header">
+                <div class="result-info">
+                  <span class="badge" 
+                        [ngClass]="result.success ? 'bg-success' : 'bg-danger'">
+                    {{ result.success ? 'Success' : 'Error' }}
+                  </span>
+                  <small class="text-muted ms-2">
+                    {{ result.executionTime }}ms | {{ result.timestamp | date:'short' }}
+                  </small>
+                </div>
+              </div>
+              
+              <div class="result-content" *ngIf="result.success && result.data">
+                <div class="table-responsive">
+                  <table class="table table-sm table-striped">
+                    <thead>
+                      <tr>
+                        <th *ngFor="let col of result.columns">{{ col }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let row of result.data.slice(0, 10)">
+                        <td *ngFor="let col of result.columns">{{ row[col] }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <small class="text-muted" *ngIf="result.data.length > 10">
+                  Showing first 10 of {{ result.data.length }} rows
+                </small>
+              </div>
+              
+              <div class="result-error" *ngIf="!result.success">
+                <small class="text-danger">{{ result.error }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- API Management Tab -->
+    <div class="tab-pane fade" 
+         [class.show]="activeTab === 'api'"
+         [class.active]="activeTab === 'api'"
+         role="tabpanel">
+      
+      <!-- API Endpoints -->
+      <div class="card">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="card-title mb-0">API Endpoints</h6>
+            <button class="btn btn-sm btn-primary" 
+                    (click)="showNewEndpointForm()">
+              <i class="fas fa-plus me-1"></i>New Endpoint
+            </button>
+          </div>
+          
+          <!-- Endpoint Form -->
+          <div class="endpoint-form" *ngIf="showEndpointForm">
+            <div class="card border-primary">
+              <div class="card-body">
+                                 <h6 class="card-title">{{ isEditing ? 'Edit API Endpoint' : 'New API Endpoint' }}</h6>
+                
+                <div class="row">
+                  <div class="col-md-6">
+                    <div class="mb-3">
+                      <label class="form-label">Endpoint Name</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [(ngModel)]="newEndpoint.name"
+                             placeholder="My API">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">URL</label>
+                      <input type="url" 
+                             class="form-control" 
+                             [(ngModel)]="newEndpoint.url"
+                             placeholder="https://api.example.com/data">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">HTTP Method</label>
+                      <select class="form-select" [(ngModel)]="newEndpoint.method">
+                        <option value="GET">GET</option>
+                        <option value="POST">POST</option>
+                        <option value="PUT">PUT</option>
+                        <option value="DELETE">DELETE</option>
+                        <option value="PATCH">PATCH</option>
+                      </select>
+                    </div>
+                    
+                    <!-- Request Body - Show only for methods that support body -->
+                    <div class="mb-3" *ngIf="methodSupportsBody(newEndpoint.method || '')">
+                      <label class="form-label">Request Body</label>
+                      <div class="mb-2">
+                        <div class="btn-group btn-group-sm" role="group">
+                          <input type="radio" class="btn-check" name="bodyType" 
+                                 id="bodyTypeJson" value="json" 
+                                 [(ngModel)]="newEndpoint.bodyType">
+                          <label class="btn btn-outline-primary" for="bodyTypeJson">JSON</label>
+                          
+                          <input type="radio" class="btn-check" name="bodyType" 
+                                 id="bodyTypeForm" value="form" 
+                                 [(ngModel)]="newEndpoint.bodyType">
+                          <label class="btn btn-outline-primary" for="bodyTypeForm">Form Data</label>
+                          
+                          <input type="radio" class="btn-check" name="bodyType" 
+                                 id="bodyTypeRaw" value="raw" 
+                                 [(ngModel)]="newEndpoint.bodyType">
+                          <label class="btn btn-outline-primary" for="bodyTypeRaw">Raw Text</label>
+                        </div>
+                      </div>
+                      
+                      <!-- JSON Body -->
+                      <div *ngIf="newEndpoint.bodyType === 'json'">
+                        <textarea class="form-control font-monospace" 
+                                  [(ngModel)]="newEndpoint.body"
+                                  rows="6"
+                                  placeholder='{ "key": "value", "number": 123 }'
+                                  [class.is-invalid]="!isValidJson(newEndpoint.body)"></textarea>
+                        <small class="text-muted">Enter valid JSON data</small>
+                        <div class="invalid-feedback" *ngIf="!isValidJson(newEndpoint.body)">
+                          Invalid JSON format
+                        </div>
+                      </div>
+                      
+                      <!-- Form Data Body -->
+                      <div *ngIf="newEndpoint.bodyType === 'form'">
+                        <div class="form-data-builder">
+                          <div class="row g-2 mb-2" *ngFor="let param of getFormDataParams(); let i = index">
+                            <div class="col-5">
+                              <input type="text" class="form-control form-control-sm" 
+                                     [(ngModel)]="param.key" 
+                                     placeholder="Key">
+                            </div>
+                            <div class="col-6">
+                              <input type="text" class="form-control form-control-sm" 
+                                     [(ngModel)]="param.value" 
+                                     placeholder="Value">
+                            </div>
+                            <div class="col-1">
+                              <button class="btn btn-sm btn-outline-danger" 
+                                      (click)="removeFormDataParam(i)">
+                                <i class="fas fa-times"></i>
+                              </button>
+                            </div>
+                          </div>
+                          <button class="btn btn-sm btn-outline-secondary" 
+                                  (click)="addFormDataParam()">
+                            <i class="fas fa-plus me-1"></i>Add Parameter
+                          </button>
+                        </div>
+                      </div>
+                      
+                      <!-- Raw Text Body -->
+                      <div *ngIf="newEndpoint.bodyType === 'raw'">
+                        <textarea class="form-control font-monospace" 
+                                  [(ngModel)]="newEndpoint.body"
+                                  rows="6"
+                                  placeholder="Enter raw text data"></textarea>
+                        <small class="text-muted">Enter raw text or XML data</small>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div class="col-md-6">
+                    <div class="mb-3">
+                      <label class="form-label">Timeout (ms)</label>
+                      <input type="number" 
+                             class="form-control" 
+                             [(ngModel)]="newEndpoint.timeout"
+                             placeholder="30000">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">Retry Count</label>
+                      <input type="number" 
+                             class="form-control" 
+                             [(ngModel)]="newEndpoint.retryCount"
+                             placeholder="3">
+                    </div>
+                    
+                    <div class="mb-3">
+                      <label class="form-label">Rate Limit (req/min)</label>
+                      <input type="number" 
+                             class="form-control" 
+                             [(ngModel)]="newEndpoint.rateLimit"
+                             placeholder="60">
+                    </div>
+                  </div>
+                </div>
+                
+                                 <div class="form-check mb-3">
+                   <input class="form-check-input" 
+                          type="checkbox" 
+                          [(ngModel)]="newEndpoint.cacheEnabled"
+                          id="enableCache">
+                   <label class="form-check-label" for="enableCache">
+                     Enable caching
+                   </label>
+                 </div>
+
+                 <!-- Authentication Section -->
+                 <div class="mb-3">
+                   <label class="form-label">Authentication</label>
+                   <select class="form-select" [(ngModel)]="authentication.type">
+                     <option value="none">No Authentication</option>
+                     <option value="apiKey">API Key</option>
+                     <option value="bearer">Bearer Token</option>
+                     <option value="basic">Basic Auth</option>
+                     <option value="oauth2">OAuth 2.0</option>
+                   </select>
+                 </div>
+
+                 <!-- API Key Authentication -->
+                 <div class="mb-3" *ngIf="authentication.type === 'apiKey'">
+                   <div class="row">
+                     <div class="col-md-6">
+                       <label class="form-label">API Key</label>
+                       <input type="password" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.apiKey"
+                              placeholder="Enter API key">
+                     </div>
+                     <div class="col-md-6">
+                       <label class="form-label">Header Name</label>
+                       <input type="text" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.apiKeyHeader"
+                              placeholder="X-API-Key">
+                     </div>
+                   </div>
+                 </div>
+
+                 <!-- Bearer Token Authentication -->
+                 <div class="mb-3" *ngIf="authentication.type === 'bearer'">
+                   <label class="form-label">Bearer Token</label>
+                   <input type="password" 
+                          class="form-control" 
+                          [(ngModel)]="authentication.bearerToken"
+                          placeholder="Enter bearer token">
+                 </div>
+
+                 <!-- Basic Authentication -->
+                 <div class="mb-3" *ngIf="authentication.type === 'basic'">
+                   <div class="row">
+                     <div class="col-md-6">
+                       <label class="form-label">Username</label>
+                       <input type="text" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.username"
+                              placeholder="Enter username">
+                     </div>
+                     <div class="col-md-6">
+                       <label class="form-label">Password</label>
+                       <input type="password" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.password"
+                              placeholder="Enter password">
+                     </div>
+                   </div>
+                 </div>
+
+                 <!-- OAuth 2.0 Authentication -->
+                 <div class="mb-3" *ngIf="authentication.type === 'oauth2'">
+                   <div class="row">
+                     <div class="col-md-6">
+                       <label class="form-label">Client ID</label>
+                       <input type="text" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.oauth2Config.clientId"
+                              placeholder="Enter client ID">
+                     </div>
+                     <div class="col-md-6">
+                       <label class="form-label">Client Secret</label>
+                       <input type="password" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.oauth2Config.clientSecret"
+                              placeholder="Enter client secret">
+                     </div>
+                   </div>
+                   <div class="row mt-2">
+                     <div class="col-md-6">
+                       <label class="form-label">Authorization URL</label>
+                       <input type="url" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.oauth2Config.authorizationUrl"
+                              placeholder="https://auth.example.com/oauth/authorize">
+                     </div>
+                     <div class="col-md-6">
+                       <label class="form-label">Token URL</label>
+                       <input type="url" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.oauth2Config.tokenUrl"
+                              placeholder="https://auth.example.com/oauth/token">
+                     </div>
+                   </div>
+                   <div class="row mt-2">
+                     <div class="col-md-6">
+                       <label class="form-label">Redirect URI</label>
+                       <input type="url" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.oauth2Config.redirectUri"
+                              placeholder="https://yourapp.com/callback">
+                     </div>
+                     <div class="col-md-6">
+                       <label class="form-label">Scope</label>
+                       <input type="text" 
+                              class="form-control" 
+                              [(ngModel)]="authentication.oauth2Config.scope"
+                              placeholder="read write">
+                     </div>
+                   </div>
+                 </div>
+                
+                <div class="text-end">
+                                     <button class="btn btn-secondary me-2" 
+                           (click)="cancelEndpointForm()">
+                     Cancel
+                   </button>
+                                     <button class="btn btn-primary" 
+                           (click)="createApiEndpoint()">
+                     <i class="fas fa-save me-1"></i>{{ isEditing ? 'Update Endpoint' : 'Create Endpoint' }}
+                   </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Endpoints List -->
+          <div class="endpoints-list">
+            <div class="endpoint-item" *ngFor="let endpoint of apiEndpoints">
+              <div class="endpoint-header">
+                <div class="endpoint-info">
+                  <i class="fas fa-globe me-2"></i>
+                  <strong>{{ endpoint.name }}</strong>
+                  <span class="badge" 
+                        [ngClass]="'bg-' + getApiMethodColor(endpoint.method)">
+                    {{ endpoint.method }}
+                  </span>
+                  <small class="text-muted ms-2">{{ endpoint.url }}</small>
+                </div>
+                                 <div class="endpoint-actions">
+                   <button class="btn btn-sm btn-outline-primary me-1" 
+                           (click)="testApiEndpoint(endpoint)"
+                           title="Test Endpoint">
+                     <i class="fas fa-play"></i>
+                   </button>
+                   <button class="btn btn-sm btn-outline-warning me-1" 
+                           (click)="editEndpoint(endpoint)"
+                           title="Edit Endpoint">
+                     <i class="fas fa-edit"></i>
+                   </button>
+                   <!-- OAuth 2.0 specific actions -->
+                   <button class="btn btn-sm btn-outline-info me-1" 
+                           *ngIf="endpoint.authentication?.type === 'oauth2'"
+                           (click)="generateOAuthUrl(endpoint)"
+                           title="Generate OAuth URL">
+                     <i class="fas fa-key"></i>
+                   </button>
+                   <button class="btn btn-sm btn-outline-secondary me-1" 
+                           *ngIf="endpoint.authentication?.type === 'oauth2'"
+                           (click)="refreshOAuthToken(endpoint)"
+                           title="Refresh Token">
+                     <i class="fas fa-sync-alt"></i>
+                   </button>
+                   <button class="btn btn-sm btn-outline-danger" 
+                           (click)="deleteApiEndpoint(endpoint.id)"
+                           title="Delete Endpoint">
+                     <i class="fas fa-trash"></i>
+                   </button>
+                 </div>
+              </div>
+              
+                             <div class="endpoint-details">
+                 <small class="text-muted">
+                   Timeout: {{ endpoint.timeout }}ms | 
+                   Retries: {{ endpoint.retryCount }} | 
+                   Rate Limit: {{ endpoint.rateLimit }}/min
+                 </small>
+                 <div class="mt-1">
+                   <span class="badge" 
+                         [ngClass]="getAuthBadgeClass(endpoint.authentication.type)">
+                     {{ getAuthDisplayName(endpoint.authentication.type) }}
+                   </span>
+                   <small class="text-muted ms-2" *ngIf="endpoint.authentication?.type !== 'none'">
+                     {{ getAuthDetails(endpoint.authentication) }}
+                   </small>
+                 </div>
+               </div>
+            </div>
+            
+            <div class="empty-state" *ngIf="apiEndpoints.length === 0">
+              <div class="text-center py-4">
+                <i class="fas fa-globe text-muted mb-3" style="font-size: 2rem;"></i>
+                <h6 class="text-muted">No API Endpoints</h6>
+                <p class="text-muted small">Create an endpoint to start making API calls.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Data Binding Tab -->
+    <div class="tab-pane fade" 
+         [class.show]="activeTab === 'binding'"
+         [class.active]="activeTab === 'binding'"
+         role="tabpanel">
+      
+      <!-- Data Sources -->
+      <div class="card">
+        <div class="card-body">
+          <h6 class="card-title">Data Sources & Binding</h6>
+          
+          <div class="row">
+            <div class="col-md-6">
+              <h6 class="mb-3">Available Data Sources</h6>
+              <div class="data-sources-list">
+                <div class="data-source-item" 
+                     *ngFor="let source of availableDataSources"
+                     [class.selected]="selectedDataSource?.id === source.id"
+                     (click)="selectDataSource(source)">
+                  <div class="source-info">
+                    <i [class]="source.type === 'file' ? 'fas fa-file' : 
+                               source.type === 'database' ? 'fas fa-database' : 'fas fa-globe'" 
+                       class="me-2"></i>
+                    <strong>{{ source.name }}</strong>
+                    <span class="badge bg-secondary ms-2">{{ source.type }}</span>
+                  </div>
+                  
+                  <div class="source-details" *ngIf="source.type === 'file'">
+                    <small class="text-muted">
+                      {{ source.data?.length || 0 }} records, {{ source.columns?.length || 0 }} columns
+                    </small>
+                  </div>
+                </div>
+                
+                <div class="empty-state" *ngIf="availableDataSources.length === 0">
+                  <div class="text-center py-3">
+                    <i class="fas fa-database text-muted mb-2" style="font-size: 1.5rem;"></i>
+                    <p class="text-muted small mb-0">No data sources available</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="col-md-6">
+              <h6 class="mb-3">Data Binding</h6>
+              
+              <div class="binding-info" *ngIf="selectedDataSource">
+                <div class="card border-primary">
+                  <div class="card-body">
+                    <h6 class="card-title">Selected: {{ selectedDataSource.name }}</h6>
+                    <p class="card-text">
+                      Type: <strong>{{ selectedDataSource.type }}</strong><br>
+                      <span *ngIf="selectedDataSource.data">
+                        Records: <strong>{{ selectedDataSource.data.length }}</strong><br>
+                        Columns: <strong>{{ selectedDataSource.columns?.join(', ') }}</strong>
+                      </span>
+                    </p>
+                    
+                    <div class="text-end">
+                      <button class="btn btn-primary btn-sm" 
+                              (click)="createDataBinding('target-widget-id')">
+                        <i class="fas fa-link me-1"></i>Create Binding
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="empty-state" *ngIf="!selectedDataSource">
+                <div class="text-center py-3">
+                  <i class="fas fa-link text-muted mb-2" style="font-size: 1.5rem;"></i>
+                  <p class="text-muted small mb-0">Select a data source to create bindings</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Real-Time Data Tab -->
+    <div class="tab-pane fade" 
+         [class.show]="activeTab === 'realtime'"
+         [class.active]="activeTab === 'realtime'"
+         role="tabpanel">
+      
+      <app-real-time-data></app-real-time-data>
+    </div>
+  </div>
+</div>
+
+<!-- Data Preview Modal -->
+<div class="modal fade data-preview-modal" 
+     [class.show]="showDataPreview" 
+     [style.display]="showDataPreview ? 'block' : 'none'"
+     tabindex="-1" 
+     role="dialog"
+     [attr.aria-hidden]="!showDataPreview">
+  <div class="modal-dialog modal-xl" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <i class="fas fa-eye me-2"></i>
+          Data Preview: {{ selectedUploadResult?.fileName }}
+        </h5>
+        <button type="button" 
+                class="btn-close" 
+                (click)="closeDataPreview()"
+                aria-label="Close">
+        </button>
+      </div>
+      
+      <div class="modal-body">
+        <!-- Data Summary -->
+        <div class="row mb-3">
+          <div class="col-md-3">
+            <div class="text-center p-2 bg-light rounded">
+              <small class="text-muted d-block">Total Records</small>
+              <strong class="text-primary">{{ selectedUploadResult?.recordCount || 0 }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="text-center p-2 bg-light rounded">
+              <small class="text-muted d-block">Columns</small>
+              <strong class="text-info">{{ selectedUploadResult?.columns?.length || 0 }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="text-center p-2 bg-light rounded">
+              <small class="text-muted d-block">File Size</small>
+              <strong class="text-success">{{ formatFileSize(selectedUploadResult?.fileSize || 0) }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="text-center p-2 bg-light rounded">
+              <small class="text-muted d-block">Upload Time</small>
+              <strong class="text-warning">{{ selectedUploadResult?.uploadTime | date:'short' }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Export Actions -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <button class="btn btn-sm btn-outline-success me-2" 
+                    (click)="exportPreviewToExcel()"
+                    title="Export to Excel">
+              <i class="fas fa-file-excel me-1"></i>Export to Excel
+            </button>
+            <button class="btn btn-sm btn-outline-primary" 
+                    (click)="exportPreviewToCSV()"
+                    title="Export to CSV">
+              <i class="fas fa-file-csv me-1"></i>Export to CSV
+            </button>
+          </div>
+          
+          <!-- Page Size Selector -->
+          <div class="d-flex align-items-center">
+            <label class="form-label me-2 mb-0">Rows per page:</label>
+            <select class="form-select form-select-sm" 
+                    style="width: auto;"
+                    [(ngModel)]="previewPageSize"
+                    (change)="previewCurrentPage = 1">
+              <option value="10">10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+          <table class="table table-sm table-striped table-hover">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th>#</th>
+                <th *ngFor="let column of selectedUploadResult?.columns" 
+                    class="text-nowrap">
+                  {{ column }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of getPreviewData(); let i=index">
+                <th>{{i+1}}</th>
+                <td *ngFor="let column of selectedUploadResult?.columns" 
+                    class="text-nowrap"
+                    [class]="getCellValueClass(row[column])">
+                  {{ formatCellValue(row[column]) }}
+                </td>
+              </tr>
+            </tbody>
+            <tfoot class="table-dark">
+              <tr>
+                <td class="text-white">Totals</td>
+                <td *ngFor="let column of selectedUploadResult?.columns" 
+                    class="text-white text-center">
+                  <div class="small">
+                    <div *ngIf="getColumnTotals()[column]?.sum !== undefined" class="mb-1">
+                      <strong>Sum:</strong> {{ formatTotalValue(column, 'sum') }}
+                    </div>
+                    <div *ngIf="getColumnTotals()[column]?.average !== undefined" class="mb-1">
+                      <strong>Avg:</strong> {{ formatTotalValue(column, 'average') }}
+                    </div>
+                    <div *ngIf="getColumnTotals()[column]?.min !== undefined" class="mb-1">
+                      <strong>Min:</strong> {{ formatTotalValue(column, 'min') }}
+                    </div>
+                    <div *ngIf="getColumnTotals()[column]?.max !== undefined" class="mb-1">
+                      <strong>Max:</strong> {{ formatTotalValue(column, 'max') }}
+                    </div>
+                    <div class="text-info">
+                      <strong>Count:</strong> {{ formatTotalValue(column, 'count') }}
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="d-flex justify-content-between align-items-center mt-3" 
+             *ngIf="getTotalPreviewPages() > 1">
+          <div>
+            <small class="text-muted">
+              Showing {{ (previewCurrentPage - 1) * previewPageSize + 1 }} to 
+              {{ Math.min(previewCurrentPage * previewPageSize, selectedUploadResult?.recordCount || 0) }} 
+              of {{ selectedUploadResult?.recordCount || 0 }} records
+            </small>
+          </div>
+          
+          <nav aria-label="Data preview pagination">
+            <ul class="pagination pagination-sm mb-0">
+              <!-- First Page -->
+              <li class="page-item" [class.disabled]="previewCurrentPage === 1">
+                <button class="page-link" 
+                        (click)="changePreviewPage(1)"
+                        [disabled]="previewCurrentPage === 1">
+                  <i class="fas fa-angle-double-left"></i>
+                </button>
+              </li>
+              
+              <!-- Previous Page -->
+              <li class="page-item" [class.disabled]="previewCurrentPage === 1">
+                <button class="page-link" 
+                        (click)="changePreviewPage(previewCurrentPage - 1)"
+                        [disabled]="previewCurrentPage === 1">
+                  <i class="fas fa-angle-left"></i>
+                </button>
+              </li>
+              
+              <!-- Page Numbers -->
+              <li class="page-item" 
+                  *ngFor="let page of getPageRange()"
+                  [class.active]="page === previewCurrentPage">
+                <button class="page-link" 
+                        (click)="changePreviewPage(page)">
+                  {{ page }}
+                </button>
+              </li>
+              
+              <!-- Next Page -->
+              <li class="page-item" [class.disabled]="previewCurrentPage === getTotalPreviewPages()">
+                <button class="page-link" 
+                        (click)="changePreviewPage(previewCurrentPage + 1)"
+                        [disabled]="previewCurrentPage === getTotalPreviewPages()">
+                  <i class="fas fa-angle-right"></i>
+                </button>
+              </li>
+              
+              <!-- Last Page -->
+              <li class="page-item" [class.disabled]="previewCurrentPage === getTotalPreviewPages()">
+                <button class="page-link" 
+                        (click)="changePreviewPage(getTotalPreviewPages())"
+                        [disabled]="previewCurrentPage === getTotalPreviewPages()">
+                  <i class="fas fa-angle-double-right"></i>
+                </button>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+      
+      <div class="modal-footer">
+        <button type="button" 
+                class="btn btn-secondary" 
+                (click)="closeDataPreview()">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Backdrop -->
+<div class="modal-backdrop fade show" 
+     *ngIf="showDataPreview"
+     (click)="closeDataPreview()">
+</div>

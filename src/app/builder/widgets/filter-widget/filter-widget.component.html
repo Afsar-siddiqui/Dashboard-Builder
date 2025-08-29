@@ -1,0 +1,110 @@
+<div class="filter-widget" [style.background-color]="config.backgroundColor" [style.border-color]="config.borderColor" [style.border-radius.px]="config.borderRadius">
+  <div class="filter-header">
+    <h6 class="filter-title" [style.color]="config.textColor">{{ config.title }}</h6>
+    <button *ngIf="getSelectedCount() > 0" class="btn btn-sm btn-outline-secondary" (click)="clearFilter()">
+      <i class="fas fa-times"></i>
+    </button>
+  </div>
+
+  <div class="filter-content">
+    <!-- Dropdown Filter -->
+    <div *ngIf="config.filterType === 'dropdown'" class="filter-dropdown">
+      <select class="form-select" (change)="onDropdownChange($event)" [multiple]="config.multiple">
+        <option value="" [selected]="selectedValues.length === 0">{{ config.placeholder }}</option>
+        <option *ngFor="let option of getFilteredOptions()" 
+                [value]="option.value" 
+                [selected]="isSelected(option.value)">
+          {{ option.label }}
+          <span *ngIf="config.showCounts && option.count" class="option-count">({{ option.count }})</span>
+        </option>
+      </select>
+    </div>
+
+    <!-- Checkbox Filter -->
+    <div *ngIf="config.filterType === 'checkbox'" class="filter-checkboxes">
+      <div *ngFor="let option of getFilteredOptions()" class="form-check">
+        <input class="form-check-input" 
+               type="checkbox" 
+               [id]="'filter-' + option.value"
+               [checked]="isSelected(option.value)"
+               (change)="onCheckboxChange(option.value, $any($event.target).checked)">
+        <label class="form-check-label" [for]="'filter-' + option.value">
+          {{ option.label }}
+          <span *ngIf="config.showCounts && option.count" class="option-count">({{ option.count }})</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Radio Filter -->
+    <div *ngIf="config.filterType === 'radio'" class="filter-radios">
+      <div *ngFor="let option of getFilteredOptions()" class="form-check">
+        <input class="form-check-input" 
+               type="radio" 
+               [id]="'filter-' + option.value"
+               [name]="'filter-' + widget?.id"
+               [checked]="isSelected(option.value)"
+               (change)="onRadioChange(option.value)">
+        <label class="form-check-label" [for]="'filter-' + option.value">
+          {{ option.label }}
+          <span *ngIf="config.showCounts && option.count" class="option-count">({{ option.count }})</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Search Filter -->
+    <div *ngIf="config.filterType === 'search'" class="filter-search">
+      <div class="input-group">
+        <span class="input-group-text">
+          <i class="fas fa-search"></i>
+        </span>
+        <input type="text" 
+               class="form-control" 
+               [placeholder]="config.placeholder"
+               [(ngModel)]="searchTerm"
+               (input)="onSearchChange()">
+      </div>
+    </div>
+
+    <!-- Slider Filter -->
+    <div *ngIf="config.filterType === 'slider'" class="filter-slider">
+      <label class="form-label">
+        {{ config.title }}: {{ sliderValue }}
+        <span *ngIf="config.maxValue">/ {{ config.maxValue }}</span>
+      </label>
+      <input type="range" 
+             class="form-range" 
+             [min]="config.minValue || 0"
+             [max]="config.maxValue || 100"
+             [step]="config.step || 1"
+             [(ngModel)]="sliderValue"
+             (input)="onSliderChange($any($event.target).value)">
+    </div>
+
+    <!-- Date Range Filter -->
+    <div *ngIf="config.filterType === 'dateRange'" class="filter-date-range">
+      <div class="row">
+        <div class="col-6">
+          <label class="form-label">Start Date</label>
+          <input type="date" 
+                 class="form-control" 
+                 [(ngModel)]="dateRange.start"
+                 (change)="onDateRangeChange()">
+        </div>
+        <div class="col-6">
+          <label class="form-label">End Date</label>
+          <input type="date" 
+                 class="form-control" 
+                 [(ngModel)]="dateRange.end"
+                 (change)="onDateRangeChange()">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Summary -->
+  <div *ngIf="getSelectedCount() > 0" class="filter-summary">
+    <small class="text-muted">
+      {{ getSelectedCount() }} item{{ getSelectedCount() !== 1 ? 's' : '' }} selected
+    </small>
+  </div>
+</div>

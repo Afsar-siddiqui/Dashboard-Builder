@@ -1,0 +1,56 @@
+<div class="kpi-widget h-100 d-flex flex-column justify-content-center p-3" 
+     [ngStyle]="getWidgetStyle()"
+     [ngClass]="thresholdClass">
+  
+  <!-- Top Icon Layout -->
+  <div *ngIf="iconPosition === 'top'" class="text-center mb-2">
+    <i [class]="icon" [ngStyle]="getIconStyle()"></i>
+  </div>
+
+  <!-- Main Content Container -->
+  <div class="kpi-content d-flex align-items-center justify-content-between">
+    
+    <!-- Left Icon Layout -->
+    <div *ngIf="iconPosition === 'left'" class="kpi-icon-left me-3">
+      <i [class]="icon" [ngStyle]="getIconStyle()"></i>
+    </div>
+
+    <!-- Center Content -->
+    <div class="kpi-main flex-grow-1 text-center">
+      <!-- Title -->
+      <div class="kpi-title mb-1" [style.color]="titleColor">{{ title }}</div>
+      
+      <!-- Value -->
+      <div class="kpi-value mb-2" [style.color]="valueColor">
+        {{ formattedValue }}
+      </div>
+      
+      <!-- Trend Indicator -->
+      <div *ngIf="showTrend && diff !== undefined" 
+           class="kpi-trend d-flex align-items-center justify-content-center"
+           [style.color]="diffColor">
+        <i [class]="trendIcon" class="me-1"></i>
+        <span class="trend-value">
+          {{ diff >= 0 ? '+' : '' }}{{ diff }}%
+        </span>
+      </div>
+    </div>
+
+    <!-- Right Icon Layout -->
+    <div *ngIf="iconPosition === 'right'" class="kpi-icon-right ms-3">
+      <i [class]="icon" [ngStyle]="getIconStyle()"></i>
+    </div>
+  </div>
+
+  <!-- Bottom Icon Layout -->
+  <div *ngIf="iconPosition === 'bottom'" class="text-center mt-2">
+    <i [class]="icon" [ngStyle]="getIconStyle()"></i>
+  </div>
+
+  <!-- Threshold Indicator -->
+  <div *ngIf="showThresholds && thresholdClass" class="kpi-threshold-indicator mt-2">
+    <div class="threshold-bar">
+      <div class="threshold-fill" [ngClass]="thresholdClass"></div>
+    </div>
+  </div>
+</div>
