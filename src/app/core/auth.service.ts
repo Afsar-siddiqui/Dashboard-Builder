@@ -1,0 +1,486 @@
+/**
+ * Authentication Service
+ * 
+ * Handles user authentication, registration, and session management
+ * Similar to Power BI's authentication system
+ */
+
+import { Injectable } from '@angular/core';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { BehaviorSubject, Observable, throwError, of } from 'rxjs';
+import { map, catchError, tap } from 'rxjs/operators';
+import { Router } from '@angular/router';
+import { ConfigService } from './config.service';
+
+export interface User {
+  id: number;
+  username: string,
+  email: string;
+  firstName: string;
+  lastName: string;
+  displayName: string,
+  role: string;
+  avatarUrl: string,
+  isVerified: boolean,
+  organizationId?: number;
+  isActive: boolean;
+  lastLoginAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+  rememberMe?: boolean;
+}
+
+export interface RegisterRequest {
+  username: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  firstName: string;
+  lastName: string;
+  organizationName?: string;
+}
+
+export interface CreateUserRequest {
+  email: string;
+  username: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  displayName?: string;
+  roleName: string;
+  organizationId?: number;
+  isActive?: boolean;
+  isVerified?: boolean;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    user: User;
+    session:any;
+    expiresIn: number;
+    roles: string[];
+  };
+  error?: string;
+}
+
+export interface Session {
+  id: string;
+  userId: number;
+  deviceInfo: string;
+  ipAddress: string;
+  userAgent: string;
+  isActive: boolean;
+  lastActivityAt: string;
+  createdAt: string;
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class AuthService {
+  private readonly API_BASE_URL: string;
+  private readonly TOKEN_KEY = 'dashboard_builder_token';
+  private readonly REFRESH_TOKEN_KEY = 'dashboard_builder_refresh_token';
+  private readonly USER_KEY = 'dashboard_builder_user';
+
+  private currentUserSubject = new BehaviorSubject<User | null>(null);
+  private isAuthenticatedSubject = new BehaviorSubject<boolean>(false);
+
+  public currentUser$ = this.currentUserSubject.asObservable();
+  public isAuthenticated$ = this.isAuthenticatedSubject.asObservable();
+
+  constructor(
+    private http: HttpClient,
+    private router: Router,
+    private configService: ConfigService
+  ) {
+    // Initialize API URL from configuration
+    this.API_BASE_URL = `${this.configService.apiUrl}/auth`;
+    
+    this.initializeAuth();
+  }
+
+  /**
+   * Initialize authentication state from stored tokens
+   */
+  private initializeAuth(): void {
+    const token = this.getStoredToken();
+    const user = this.getStoredUser();
+    
+    if (token && user) {
+      this.currentUserSubject.next(user);
+      this.isAuthenticatedSubject.next(true);
+    }
+  }
+
+  /**
+   * Login user
+   */
+  login(credentials: LoginRequest): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.API_BASE_URL}/login`, credentials)
+      .pipe(
+        tap(response => {
+          if (response.success && response.data) {
+            this.setAuthData(response.data);
+          }
+        }),
+        catchError(error => {
+          console.error('Login error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Register new user
+   */
+  register(userData: RegisterRequest): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.API_BASE_URL}/register`, userData)
+      .pipe(
+        tap(response => {
+          if (response.success && response.data) {
+            this.setAuthData(response.data);
+          }
+        }),
+        catchError(error => {
+          console.error('Registration error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Logout user
+   */
+  logout(): Observable<any> {
+    const token = this.getStoredToken();
+    const headers = token ? new HttpHeaders().set('Authorization', `Bearer ${token}`) : new HttpHeaders();
+    
+    return this.http.post(`${this.API_BASE_URL}/logout`, {}, { headers })
+      .pipe(
+        tap(() => {
+          this.clearAuthData();
+          this.router.navigate(['/auth/login']);
+        }),
+        catchError(error => {
+          // Even if logout fails on server, clear local data
+          this.clearAuthData();
+          this.router.navigate(['/auth/login']);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Refresh access token
+   */
+  refreshToken(): Observable<AuthResponse> {
+    const refreshToken = this.getStoredRefreshToken();
+    if (!refreshToken) {
+      this.clearAuthData();
+      return throwError(() => new Error('No refresh token available'));
+    }
+
+    return this.http.post<AuthResponse>(`${this.API_BASE_URL}/refresh`, { refreshToken })
+      .pipe(
+        tap(response => {
+          if (response.success && response.data) {
+            this.setAuthData(response.data);
+          }
+        }),
+        catchError(error => {
+          this.clearAuthData();
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Get current user profile
+   */
+  getProfile(): Observable<{ success: boolean; data: User }> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.get<{ success: boolean; data: User }>(`${this.API_BASE_URL}/profile`, { headers })
+      .pipe(
+        tap(response => {
+          if (response.success) {
+            this.currentUserSubject.next(response.data);
+            // Only store non-sensitive data in localStorage
+            const safeUserData = {
+              id: response.data.id,
+              email: response.data.email,
+              username: response.data.username,
+              firstName: response.data.firstName,
+              lastName: response.data.lastName,
+              displayName: response.data.displayName,
+              avatarUrl: response.data.avatarUrl,
+              isActive: response.data.isActive,
+              isVerified: response.data.isVerified,
+            };
+            localStorage.setItem(this.USER_KEY, JSON.stringify(safeUserData));
+          }
+        }),
+        catchError(error => {
+          console.error('Get profile error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Get user role from server (secure)
+   */
+  getUserRole(): Observable<{ success: boolean; data: { role: string; permissions: string[] } }> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.get<{ success: boolean; data: { role: string; permissions: string[] } }>(`${this.API_BASE_URL}/role`, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('Get user role error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Get all available roles
+   */
+  getRoles(): Observable<{ success: boolean; data: { roles: Array<{ id: number; name: string; description: string; isActive: boolean }> } }> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.get<{ success: boolean; data: { roles: Array<{ id: number; name: string; description: string; isActive: boolean }> } }>(`${this.API_BASE_URL}/roles`, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('Get roles error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Create user with specific role
+   */
+  createUser(userData: CreateUserRequest): Observable<{ success: boolean; data: { user: User; role: string; permissions: string[] } }> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.post<{ success: boolean; data: { user: User; role: string; permissions: string[] } }>(`${this.API_BASE_URL}/create-user`, userData, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('Create user error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Update user profile
+   */
+  updateProfile(profileData: Partial<User>): Observable<{ success: boolean; data: User }> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.put<{ success: boolean; data: User }>(`${this.API_BASE_URL}/profile`, profileData, { headers })
+      .pipe(
+        tap(response => {
+          if (response.success) {
+            this.currentUserSubject.next(response.data);
+            localStorage.setItem(this.USER_KEY, JSON.stringify(response.data));
+          }
+        }),
+        catchError(error => {
+          console.error('Update profile error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Change password
+   */
+  changePassword(passwordData: { currentPassword: string; newPassword: string; confirmPassword: string }): Observable<any> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.post(`${this.API_BASE_URL}/change-password`, passwordData, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('Change password error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Get user sessions
+   */
+  getSessions(): Observable<{ success: boolean; data: Session[] }> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.get<{ success: boolean; data: Session[] }>(`${this.API_BASE_URL}/sessions`, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('Get sessions error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Revoke session
+   */
+  revokeSession(sessionId: string): Observable<any> {
+    const token = this.getStoredToken();
+    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+    
+    return this.http.delete(`${this.API_BASE_URL}/sessions/${sessionId}`, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('Revoke session error:', error);
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
+   * Check if user has specific role
+   */
+  hasRole(role: string): boolean {
+    const user = this.currentUserSubject.value;
+    return user ? user.role === role : false;
+  }
+
+  /**
+   * Check if user has any of the specified roles
+   */
+  hasAnyRole(roles: string[]): boolean {
+    const user = this.currentUserSubject.value;
+    return user ? roles.includes(user.role) : false;
+  }
+
+  /**
+   * Get current user
+   */
+  getCurrentUser(): User | null {
+    console.log('getCurrentUser', this.currentUserSubject.value);
+    return this.currentUserSubject.value;
+  }
+
+  /**
+   * Check if user is authenticated
+   */
+  isAuthenticated(): boolean {
+    return this.isAuthenticatedSubject.value;
+  }
+
+  /**
+   * Get stored token
+   */
+  getStoredToken(): string | null {
+    return localStorage.getItem(this.TOKEN_KEY);
+  }
+
+  /**
+   * Get stored refresh token
+   */
+  getStoredRefreshToken(): string | null {
+    return localStorage.getItem(this.REFRESH_TOKEN_KEY);
+  }
+
+  /**
+   * Get stored user
+   */
+  getStoredUser(): User | null {
+    const userStr = localStorage.getItem(this.USER_KEY);
+    return userStr ? JSON.parse(userStr) : null;
+  }
+
+  /**
+   * Set authentication data
+   */
+  private setAuthData(data: any): void {
+    localStorage.setItem(this.TOKEN_KEY, data.session.token);
+    localStorage.setItem(this.REFRESH_TOKEN_KEY, data.session.refreshToken);
+    
+    // Only store non-sensitive user data in localStorage
+    const safeUserData = {
+      id: data.user.id,
+      email: data.user.email,
+      username: data.user.username,
+      firstName: data.user.firstName,
+      lastName: data.user.lastName,
+      displayName: data.user.displayName,
+      avatarUrl: data.user.avatarUrl,
+      isActive: data.user.isActive,
+      isVerified: data.user.isVerified,
+      // DO NOT store role, permissions, or other sensitive data
+    };
+    
+    localStorage.setItem(this.USER_KEY, JSON.stringify(safeUserData));
+    
+    // Store full user data in memory only (not localStorage)
+    this.currentUserSubject.next(data.user);
+    this.isAuthenticatedSubject.next(true);
+  }
+
+  /**
+   * Clear authentication data
+   */
+  private clearAuthData(): void {
+    localStorage.removeItem(this.TOKEN_KEY);
+    localStorage.removeItem(this.REFRESH_TOKEN_KEY);
+    localStorage.removeItem(this.USER_KEY);
+    
+    this.currentUserSubject.next(null);
+    this.isAuthenticatedSubject.next(false);
+  }
+
+  /**
+   * Validate token
+   */
+  validateToken(token: string): Observable<boolean> {
+    if (!token) {
+      return of(false);
+    }
+
+    const headers = new HttpHeaders({
+      'Authorization': `Bearer ${token}`
+    });
+
+    return this.http.get<AuthResponse>(`${this.API_BASE_URL}/auth/validate`, { headers }).pipe(
+      map(response => {
+        if (response.success && response.data) {
+          this.setAuthData(response.data);
+          return true;
+        }
+        return false;
+      }),
+      catchError(error => {
+        console.error('Token validation error:', error);
+        this.clearAuthData();
+        return of(false);
+      })
+    );
+  }
+
+  /**
+   * Get authorization header
+   */
+  getAuthHeaders(): HttpHeaders {
+    const token = this.getStoredToken();
+    return token ? new HttpHeaders().set('Authorization', `Bearer ${token}`) : new HttpHeaders();
+  }
+}

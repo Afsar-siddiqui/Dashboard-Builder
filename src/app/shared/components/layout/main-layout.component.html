@@ -1,0 +1,38 @@
+<div class="main-layout" [class.sidebar-collapsed]="sidebarCollapsed" [class.mobile-sidebar-open]="sidebarMobileOpen">
+  <!-- Sidebar -->
+  <app-sidebar 
+    [collapsed]="sidebarCollapsed" 
+    [mobileOpen]="sidebarMobileOpen">
+  </app-sidebar>
+
+  <!-- Mobile Sidebar Overlay -->
+  <div class="mobile-sidebar-overlay" *ngIf="sidebarMobileOpen" (click)="closeMobileSidebar()"></div>
+
+  <!-- Main Content Area -->
+  <div class="main-content">
+    <!-- Top Bar -->
+    <app-topbar 
+      (toggleSidebar)="onToggleSidebar()"
+      (toggleMobileSidebar)="onToggleMobileSidebar()">
+    </app-topbar>
+
+    <!-- Page Content -->
+    <main class="page-content">
+      <router-outlet></router-outlet>
+    </main>
+
+    <!-- Footer -->
+    <!-- <footer class="footer">
+      <div class="footer-content">
+        <div class="footer-left">
+          <span>&copy; 2024 Dashboard Builder. All rights reserved.</span>
+        </div>
+        <div class="footer-right">
+          <a href="#" class="footer-link">Privacy Policy</a>
+          <a href="#" class="footer-link">Terms of Service</a>
+          <a href="#" class="footer-link">Support</a>
+        </div>
+      </div>
+    </footer> -->
+  </div>
+</div>

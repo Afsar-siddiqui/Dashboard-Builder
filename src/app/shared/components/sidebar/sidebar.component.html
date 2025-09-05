@@ -1,0 +1,57 @@
+<aside class="sidebar" [class.collapsed]="collapsed" [class.mobile-open]="mobileOpen">
+  <div class="sidebar-header">
+    <div class="logo">
+      <i class="fas fa-chart-line"></i>
+      <span class="logo-text" *ngIf="!collapsed">Dashboard Builder</span>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <ul class="nav-menu">
+      <li *ngFor="let item of menuItems" class="nav-item" [class.has-children]="item.children">
+        <ng-container *ngIf="hasPermission(item.permissions || [])">
+          <a 
+            class="nav-link" 
+            [class.active]="isMenuItemActive(item)"
+            (click)="onMenuItemClick(item)"
+            [routerLink]="item.route"
+            [class.has-children]="item.children">
+            <i [class]="item.icon"></i>
+            <span class="nav-text" *ngIf="!collapsed">{{ item.label }}</span>
+            <i class="fas fa-chevron-down nav-arrow" *ngIf="item.children && !collapsed"></i>
+            <span class="nav-badge" *ngIf="item.badge && !collapsed" [class]="item.badgeClass">{{ item.badge }}</span>
+          </a>
+          
+          <!-- Submenu -->
+          <ul class="submenu" *ngIf="item.children && !collapsed">
+            <li *ngFor="let child of item.children" class="submenu-item">
+              <ng-container *ngIf="hasPermission(child.permissions || [])">
+                <a 
+                  class="submenu-link" 
+                  [class.active]="isMenuItemActive(child)"
+                  (click)="onMenuItemClick(child)"
+                  [routerLink]="child.route">
+                  <i [class]="child.icon"></i>
+                  <span class="submenu-text">{{ child.label }}</span>
+                  <span class="submenu-badge" *ngIf="child.badge" [class]="child.badgeClass">{{ child.badge }}</span>
+                </a>
+              </ng-container>
+            </li>
+          </ul>
+        </ng-container>
+      </li>
+    </ul>
+  </nav>
+
+  <div class="sidebar-footer" *ngIf="!collapsed">
+    <div class="user-info">
+      <div class="user-avatar">
+        <i class="fas fa-user"></i>
+      </div>
+      <div class="user-details">
+        <div class="user-name">{{ currentUser?.firstName }} {{ currentUser?.lastName }}</div>
+        <div class="user-role">{{ userRole | titlecase }}</div>
+      </div>
+    </div>
+  </div>
+</aside>

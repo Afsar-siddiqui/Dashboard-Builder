@@ -1,0 +1,242 @@
+import { Component, OnInit, OnDestroy, Input } from '@angular/core';
+import { Router, NavigationEnd } from '@angular/router';
+import { Subject } from 'rxjs';
+import { takeUntil, filter } from 'rxjs/operators';
+import { AuthService } from '../../../core/auth.service';
+
+export interface MenuItem {
+  id: string;
+  label: string;
+  icon: string;
+  route?: string;
+  children?: MenuItem[];
+  permissions?: string[];
+  badge?: string;
+  badgeClass?: string;
+}
+
+@Component({
+  selector: 'app-sidebar',
+  templateUrl: './sidebar.component.html',
+  styleUrls: ['./sidebar.component.css']
+})
+export class SidebarComponent implements OnInit, OnDestroy {
+  @Input() collapsed = false;
+  @Input() mobileOpen = false;
+
+  private destroy$ = new Subject<void>();
+  
+  currentRoute = '';
+  currentUser: any = null;
+  userRole = '';
+  userPermissions: string[] = [];
+  
+  menuItems: MenuItem[] = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: 'fas fa-tachometer-alt',
+      route: '/builder',
+      permissions: ['dashboard.read']
+    },
+    {
+      id: 'data-sources',
+      label: 'Data Sources',
+      icon: 'fas fa-database',
+      route: '/builder',
+      permissions: ['data.read']
+    },
+    {
+      id: 'widgets',
+      label: 'Widgets',
+      icon: 'fas fa-chart-bar',
+      children: [
+        {
+          id: 'charts',
+          label: 'Charts',
+          icon: 'fas fa-chart-line',
+          route: '/builder',
+          permissions: ['widget.read']
+        },
+        {
+          id: 'tables',
+          label: 'Tables',
+          icon: 'fas fa-table',
+          route: '/builder',
+          permissions: ['widget.read']
+        },
+        {
+          id: 'kpis',
+          label: 'KPIs',
+          icon: 'fas fa-bullseye',
+          route: '/builder',
+          permissions: ['widget.read']
+        }
+      ],
+      permissions: ['widget.read']
+    },
+    {
+      id: 'dashboards',
+      label: 'Dashboards',
+      icon: 'fas fa-th-large',
+      children: [
+        {
+          id: 'my-dashboards',
+          label: 'My Dashboards',
+          icon: 'fas fa-user',
+          route: '/builder',
+          permissions: ['dashboard.read']
+        },
+        {
+          id: 'shared-dashboards',
+          label: 'Shared Dashboards',
+          icon: 'fas fa-share-alt',
+          route: '/builder',
+          permissions: ['dashboard.read']
+        },
+        {
+          id: 'public-dashboards',
+          label: 'Public Dashboards',
+          icon: 'fas fa-globe',
+          route: '/viewer',
+          permissions: ['dashboard.read']
+        }
+      ],
+      permissions: ['dashboard.read']
+    },
+    {
+      id: 'analytics',
+      label: 'Analytics',
+      icon: 'fas fa-analytics',
+      children: [
+        {
+          id: 'reports',
+          label: 'Reports',
+          icon: 'fas fa-file-alt',
+          route: '/builder',
+          permissions: ['analytics.read']
+        },
+        {
+          id: 'insights',
+          label: 'Insights',
+          icon: 'fas fa-lightbulb',
+          route: '/builder',
+          permissions: ['analytics.read']
+        }
+      ],
+      permissions: ['analytics.read']
+    },
+    {
+      id: 'administration',
+      label: 'Administration',
+      icon: 'fas fa-cogs',
+      children: [
+        {
+          id: 'user-management',
+          label: 'User Management',
+          icon: 'fas fa-users',
+          route: '/auth/user-management',
+          permissions: ['user.manage_roles', 'system.admin']
+        },
+        {
+          id: 'system-settings',
+          label: 'System Settings',
+          icon: 'fas fa-cog',
+          route: '/builder',
+          permissions: ['system.admin']
+        },
+        {
+          id: 'audit-logs',
+          label: 'Audit Logs',
+          icon: 'fas fa-clipboard-list',
+          route: '/builder',
+          permissions: ['system.audit']
+        }
+      ],
+      permissions: ['user.manage_roles', 'system.admin', 'system.audit']
+    }
+  ];
+
+  constructor(
+    private router: Router,
+    private authService: AuthService
+  ) {}
+
+  ngOnInit(): void {
+    this.setupRouteTracking();
+    this.loadUserInfo();
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  /* private setupRouteTracking(): void {
+    this.router.events
+      .pipe(
+        filter(event => event instanceof NavigationEnd),
+        takeUntil(this.destroy$)
+      )
+      .subscribe((event: NavigationEnd) => {
+        this.currentRoute = event.url;
+      }); 
+  } */
+
+    private setupRouteTracking(): void {
+    this.router.events
+        .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntil(this.destroy$)
+        )
+        .subscribe((event: NavigationEnd) => {
+        this.currentRoute = event.url;
+        });
+    }
+
+  private loadUserInfo(): void {
+    this.authService.currentUser$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(user => {
+        this.currentUser = user;
+        if (user) {
+          this.loadUserRole();
+        }
+      });
+  }
+
+  private loadUserRole(): void {
+    this.authService.getUserRole().subscribe({
+      next: (response) => {
+        if (response.success && response.data) {
+          this.userRole = response.data.role;
+          this.userPermissions = response.data.permissions || [];
+        }
+      },
+      error: (error) => {
+        console.error('Error loading user role:', error);
+      }
+    });
+  }
+
+  hasPermission(permissions: string[]): boolean {
+    if (!permissions || permissions.length === 0) return true;
+    return permissions.some(permission => this.userPermissions.includes(permission));
+  }
+
+  isMenuItemActive(menuItem: MenuItem): boolean {
+    if (menuItem.route) {
+      return this.currentRoute.startsWith(menuItem.route);
+    }
+    if (menuItem.children) {
+      return menuItem.children.some(child => this.isMenuItemActive(child));
+    }
+    return false;
+  }
+
+  onMenuItemClick(menuItem: MenuItem): void {
+    if (menuItem.route) {
+      this.router.navigate([menuItem.route]);
+    }
+  }
+}

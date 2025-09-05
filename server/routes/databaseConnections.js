@@ -9,6 +9,9 @@ const express = require('express');
 const router = express.Router();
 const rateLimiter = require('../middleware/rateLimiter');
 
+// Import the operational database controller for testing connections
+const databaseController = require('../controllers/databaseController');
+
 // Rate limiting for different operations
 const createRateLimit = rateLimiter.createGeneralLimiter();
 const testRateLimit = rateLimiter.createGeneralLimiter();
@@ -99,14 +102,8 @@ router.delete('/:id', createRateLimit, async (req, res) => {
 
 // Test database connection
 router.post('/test', testRateLimit, async (req, res) => {
-  if (!DatabaseConnectionController) {
-    return res.status(500).json({
-      success: false,
-      message: 'Controller not initialized',
-      timestamp: new Date().toISOString()
-    });
-  }
-  await DatabaseConnectionController.testConnection(req, res);
+  // Use the operational database controller for testing connections
+  await databaseController.testConnection(req, res);
 });
 
 // Activate database connection

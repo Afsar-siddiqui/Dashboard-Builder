@@ -94,33 +94,34 @@ class DatabaseConnectionRepository {
         INSERT INTO ${this.tableName} (
           name, type, host, port, [database], username, password, ssl,
           connection_timeout, max_connections, active, description, tags, encrypted
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        ) VALUES (@name, @type, @host, @port, @database, @username, @password, @ssl,
+          @connectionTimeout, @maxConnections, @active, @description, @tags, @encrypted);
         SELECT SCOPE_IDENTITY() AS id;
       `;
 
-      const values = [
-        connection.name,
-        connection.type,
-        connection.host,
-        connection.port,
-        connection.database,
-        connection.username,
-        encryptedPassword,
-        connection.ssl ? 1 : 0,
-        connection.connectionTimeout,
-        connection.maxConnections,
-        connection.active ? 1 : 0,
-        connection.description,
-        JSON.stringify(connection.tags),
-        1 // Mark as encrypted
-      ];
+      const values = {
+        name: connection.name,
+        type: connection.type,
+        host: connection.host,
+        port: connection.port,
+        database: connection.database,
+        username: connection.username,
+        password: encryptedPassword,
+        ssl: connection.ssl ? 1 : 0,
+        connectionTimeout: connection.connectionTimeout,
+        maxConnections: connection.maxConnections,
+        active: connection.active ? 1 : 0,
+        description: connection.description,
+        tags: JSON.stringify(connection.tags),
+        encrypted: 1 // Mark as encrypted
+      };
 
       const result = await this.database.query(insertSQL, values);
       const id = result.recordset[0].id;
       
       // Fetch the created connection
-      const fetchSQL = `SELECT * FROM ${this.tableName} WHERE id = ?`;
-      const fetchResult = await this.database.query(fetchSQL, [id]);
+      const fetchSQL = `SELECT * FROM ${this.tableName} WHERE id = @id`;
+      const fetchResult = await this.database.query(fetchSQL, { id: id });
       const createdConnection = DatabaseConnection.fromDatabaseRow(fetchResult.recordset[0]);
       
       console.log(`✅ Database connection created: ${connection.name}`);
@@ -139,28 +140,28 @@ class DatabaseConnectionRepository {
   async findAll(options = {}) {
     try {
       let sql = `SELECT * FROM ${this.tableName}`;
-      const params = [];
-      let paramIndex = 1;
+      const params = {};
+      let hasWhere = false;
 
       // Add filters
       if (options.type) {
-        sql += ` WHERE type = ?`;
-        params.push(options.type);
-        paramIndex++;
+        sql += ` WHERE type = @type`;
+        params.type = options.type;
+        hasWhere = true;
       }
 
       if (options.active !== undefined) {
-        const whereClause = paramIndex === 1 ? 'WHERE' : 'AND';
-        sql += ` ${whereClause} active = ?`;
-        params.push(options.active ? 1 : 0);
-        paramIndex++;
+        const whereClause = hasWhere ? 'AND' : 'WHERE';
+        sql += ` ${whereClause} active = @active`;
+        params.active = options.active ? 1 : 0;
+        hasWhere = true;
       }
 
       if (options.createdBy) {
-        const whereClause = paramIndex === 1 ? 'WHERE' : 'AND';
-        sql += ` ${whereClause} created_by = ?`;
-        params.push(options.createdBy);
-        paramIndex++;
+        const whereClause = hasWhere ? 'AND' : 'WHERE';
+        sql += ` ${whereClause} created_by = @createdBy`;
+        params.createdBy = options.createdBy;
+        hasWhere = true;
       }
 
       // Add ordering
@@ -177,13 +178,17 @@ class DatabaseConnectionRepository {
       // Decrypt passwords for return
       connections.forEach(conn => {
         if (conn.encrypted) {
-          conn.password = this.decryptPassword(conn.password);
+          try {
+            conn.password = this.decryptPassword(conn.password);
+          } catch (error) {
+            console.warn(`Failed to decrypt password for connection ${conn.id}:`, error);
+          }
         }
       });
 
       return connections;
     } catch (error) {
-      console.error('❌ Failed to fetch database connections:', error);
+      console.error('❌ Failed to get database connections:', error);
       throw error;
     }
   }
@@ -195,14 +200,14 @@ class DatabaseConnectionRepository {
    */
   async findById(id) {
     try {
-      const sql = `SELECT * FROM ${this.tableName} WHERE id = $1`;
-      const result = await this.database.query(sql, [id]);
+      const sql = `SELECT * FROM ${this.tableName} WHERE id = @id`;
+      const result = await this.database.query(sql, { id: id });
 
-      if (result.rows.length === 0) {
+      if (result.recordset.length === 0) {
         return null;
       }
 
-      const connection = DatabaseConnection.fromDatabaseRow(result.rows[0]);
+      const connection = DatabaseConnection.fromDatabaseRow(result.recordset[0]);
       
       // Decrypt password if encrypted
       if (connection.encrypted) {
@@ -223,14 +228,14 @@ class DatabaseConnectionRepository {
    */
   async findByName(name) {
     try {
-      const sql = `SELECT * FROM ${this.tableName} WHERE name = $1`;
-      const result = await this.database.query(sql, [name]);
+      const sql = `SELECT * FROM ${this.tableName} WHERE name = @name`;
+      const result = await this.database.query(sql, { name: name });
 
-      if (result.rows.length === 0) {
+      if (result.recordset.length === 0) {
         return null;
       }
 
-      const connection = DatabaseConnection.fromDatabaseRow(result.rows[0]);
+      const connection = DatabaseConnection.fromDatabaseRow(result.recordset[0]);
       
       // Decrypt password if encrypted
       if (connection.encrypted) {
@@ -280,40 +285,39 @@ class DatabaseConnectionRepository {
 
       const updateSQL = `
         UPDATE ${this.tableName} SET
-          name = $1, type = $2, host = $3, port = $4, [database] = $5,
-          username = $6, password = $7, ssl = $8, connection_timeout = $9,
-          max_connections = $10, active = $11, description = $12, tags = $13,
-          updated_at = $14
-        WHERE id = $15
-        RETURNING *
+          name = @name, type = @type, host = @host, port = @port, [database] = @database,
+          username = @username, password = @password, ssl = @ssl, connection_timeout = @connectionTimeout,
+          max_connections = @maxConnections, active = @active, description = @description, tags = @tags,
+          updated_at = @updatedAt
+        WHERE id = @id
       `;
 
-      const values = [
-        updatedConnection.name,
-        updatedConnection.type,
-        updatedConnection.host,
-        updatedConnection.port,
-        updatedConnection.database,
-        updatedConnection.username,
-        passwordField,
-        updatedConnection.ssl,
-        updatedConnection.connectionTimeout,
-        updatedConnection.maxConnections,
-        updatedConnection.active,
-        updatedConnection.description,
-        JSON.stringify(updatedConnection.tags),
-        updatedConnection.updatedAt,
-        id
-      ];
+      const values = {
+        name: updatedConnection.name,
+        type: updatedConnection.type,
+        host: updatedConnection.host,
+        port: updatedConnection.port,
+        database: updatedConnection.database,
+        username: updatedConnection.username,
+        password: passwordField,
+        ssl: updatedConnection.ssl,
+        connectionTimeout: updatedConnection.connectionTimeout,
+        maxConnections: updatedConnection.maxConnections,
+        active: updatedConnection.active,
+        description: updatedConnection.description,
+        tags: JSON.stringify(updatedConnection.tags),
+        updatedAt: updatedConnection.updatedAt,
+        id: id
+      };
 
-      const result = await this.database.query(updateSQL, values);
-      const updated = DatabaseConnection.fromDatabaseRow(result.rows[0]);
+      await this.database.query(updateSQL, values);
       
-      // Decrypt password for return
-      if (updated.encrypted) {
-        updated.password = this.decryptPassword(updated.password);
+      // Fetch the updated connection
+      const updated = await this.findById(id);
+      if (!updated) {
+        throw new Error('Failed to fetch updated connection');
       }
-
+      
       console.log(`✅ Database connection updated: ${updated.name}`);
       return updated;
     } catch (error) {
@@ -329,10 +333,10 @@ class DatabaseConnectionRepository {
    */
   async delete(id) {
     try {
-      const sql = `DELETE FROM ${this.tableName} WHERE id = $1 RETURNING id`;
-      const result = await this.database.query(sql, [id]);
+      const sql = `DELETE FROM ${this.tableName} WHERE id = @id`;
+      const result = await this.database.query(sql, { id: id });
 
-      if (result.rows.length === 0) {
+      if (result.rowsAffected[0] === 0) {
         throw new Error(`Database connection with ID ${id} not found`);
       }
 
@@ -353,22 +357,16 @@ class DatabaseConnectionRepository {
     try {
       const sql = `
         UPDATE ${this.tableName} 
-        SET active = TRUE, last_connected = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-        WHERE id = $1
-        RETURNING *
+        SET active = 1, last_connected = GETDATE(), updated_at = GETDATE()
+        WHERE id = @id
       `;
       
-      const result = await this.database.query(sql, [id]);
+      await this.database.query(sql, { id: id });
       
-      if (result.rows.length === 0) {
+      // Fetch the updated connection
+      const connection = await this.findById(id);
+      if (!connection) {
         throw new Error(`Database connection with ID ${id} not found`);
-      }
-
-      const connection = DatabaseConnection.fromDatabaseRow(result.rows[0]);
-      
-      // Decrypt password if encrypted
-      if (connection.encrypted) {
-        connection.password = this.decryptPassword(connection.password);
       }
 
       console.log(`✅ Database connection activated: ${connection.name}`);
@@ -388,22 +386,16 @@ class DatabaseConnectionRepository {
     try {
       const sql = `
         UPDATE ${this.tableName} 
-        SET active = FALSE, updated_at = CURRENT_TIMESTAMP
-        WHERE id = $1
-        RETURNING *
+        SET active = 0, updated_at = GETDATE()
+        WHERE id = @id
       `;
       
-      const result = await this.database.query(sql, [id]);
+      await this.database.query(sql, { id: id });
       
-      if (result.rows.length === 0) {
+      // Fetch the updated connection
+      const connection = await this.findById(id);
+      if (!connection) {
         throw new Error(`Database connection with ID ${id} not found`);
-      }
-
-      const connection = DatabaseConnection.fromDatabaseRow(result.rows[0]);
-      
-      // Decrypt password if encrypted
-      if (connection.encrypted) {
-        connection.password = this.decryptPassword(connection.password);
       }
 
       console.log(`✅ Database connection deactivated: ${connection.name}`);
@@ -424,22 +416,16 @@ class DatabaseConnectionRepository {
     try {
       const sql = `
         UPDATE ${this.tableName} 
-        SET last_query = $1, updated_at = CURRENT_TIMESTAMP
-        WHERE id = $2
-        RETURNING *
+        SET last_query = @query, updated_at = GETDATE()
+        WHERE id = @id
       `;
       
-      const result = await this.database.query(sql, [query, id]);
+      await this.database.query(sql, { query: query, id: id });
       
-      if (result.rows.length === 0) {
+      // Fetch the updated connection
+      const connection = await this.findById(id);
+      if (!connection) {
         throw new Error(`Database connection with ID ${id} not found`);
-      }
-
-      const connection = DatabaseConnection.fromDatabaseRow(result.rows[0]);
-      
-      // Decrypt password if encrypted
-      if (connection.encrypted) {
-        connection.password = this.decryptPassword(connection.password);
       }
 
       return connection;
@@ -451,24 +437,24 @@ class DatabaseConnectionRepository {
 
   /**
    * Get connection statistics
-   * @returns {Promise<Object>} Connection statistics
+   * @returns {Promise<Object>} Statistics object
    */
   async getStatistics() {
     try {
       const sql = `
         SELECT 
           COUNT(*) as total_connections,
-          COUNT(CASE WHEN active = TRUE THEN 1 END) as active_connections,
+          COUNT(CASE WHEN active = 1 THEN 1 END) as active_connections,
           COUNT(CASE WHEN type = 'postgres' THEN 1 END) as postgres_count,
           COUNT(CASE WHEN type = 'mysql' THEN 1 END) as mysql_count,
           COUNT(CASE WHEN type = 'mssql' THEN 1 END) as mssql_count,
           COUNT(CASE WHEN type = 'mongodb' THEN 1 END) as mongodb_count,
-          COUNT(CASE WHEN created_at >= CURRENT_DATE - INTERVAL '7 days' THEN 1 END) as recent_connections
+          COUNT(CASE WHEN created_at >= DATEADD(day, -7, GETDATE()) THEN 1 END) as recent_connections
         FROM ${this.tableName}
       `;
 
       const result = await this.database.query(sql);
-      return result.rows[0];
+      return result.recordset[0];
     } catch (error) {
       console.error('❌ Failed to get connection statistics:', error);
       throw error;
@@ -484,17 +470,21 @@ class DatabaseConnectionRepository {
     try {
       const sql = `
         SELECT * FROM ${this.tableName} 
-        WHERE name ILIKE $1 OR description ILIKE $1
+        WHERE name LIKE @searchTerm OR description LIKE @searchTerm
         ORDER BY name
       `;
       
-      const result = await this.database.query(sql, [`%${searchTerm}%`]);
-      const connections = result.rows.map(row => DatabaseConnection.fromDatabaseRow(row));
+      const result = await this.database.query(sql, { searchTerm: `%${searchTerm}%` });
+      const connections = result.recordset.map(row => DatabaseConnection.fromDatabaseRow(row));
       
       // Decrypt passwords for return
       connections.forEach(conn => {
         if (conn.encrypted) {
-          conn.password = this.decryptPassword(conn.password);
+          try {
+            conn.password = this.decryptPassword(conn.password);
+          } catch (error) {
+            console.warn(`Failed to decrypt password for connection ${conn.id}:`, error);
+          }
         }
       });
 
@@ -516,7 +506,7 @@ class DatabaseConnectionRepository {
       const key = crypto.scryptSync(process.env.ENCRYPTION_KEY || 'default-key', 'salt', 32);
       const iv = crypto.randomBytes(16);
       
-      const cipher = crypto.createCipher(algorithm, key);
+      const cipher = crypto.createCipheriv(algorithm, key, iv);
       let encrypted = cipher.update(password, 'utf8', 'hex');
       encrypted += cipher.final('hex');
       
@@ -545,7 +535,7 @@ class DatabaseConnectionRepository {
       const iv = Buffer.from(parts[0], 'hex');
       const encrypted = parts[1];
       
-      const decipher = crypto.createDecipher(algorithm, key);
+      const decipher = crypto.createDecipheriv(algorithm, key, iv);
       let decrypted = decipher.update(encrypted, 'hex', 'utf8');
       decrypted += decipher.final('utf8');
       

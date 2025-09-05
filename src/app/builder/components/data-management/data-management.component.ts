@@ -4,6 +4,7 @@ import { DatabaseService, DatabaseConnection, QueryResult } from '../../../core/
 import { ApiService, ApiEndpoint } from '../../../core/api.service';
 import { DataBindingService } from '../../services/data-binding.service';
 import { ErrorHandlerService, ErrorMessage } from '../../../core/error-handler.service';
+import { ConfigService } from '../../../core/config.service';
 import { Subscription } from 'rxjs';
 import { HttpClient } from '@angular/common/http'; // Added HttpClient import
 
@@ -72,6 +73,19 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   
   /** SQL query text to be executed */
   queryText = '';
+
+  /** Message to show when query is sanitized */
+  sanitizationMessage = '';
+
+  /** Message to show when edit query is sanitized */
+  editSanitizationMessage = '';
+
+  // Keywords that are not allowed in SELECT queries
+  private forbiddenKeywords = [
+    'INSERT', 'UPDATE', 'DELETE', 'DROP', 'CREATE', 'ALTER', 'TRUNCATE',
+    'GRANT', 'REVOKE', 'EXEC', 'EXECUTE', 'MERGE', 'CALL', 'BEGIN',
+    'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'LOCK', 'UNLOCK'
+  ];
   
   /** Results from executed database queries */
   queryResults: QueryResult[] = [];
@@ -90,6 +104,31 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   
   /** Form data for creating a new database connection */
   newConnection: Partial<DatabaseConnection> = {};
+
+  // ===== EXECUTED QUERIES MANAGEMENT =====
+  
+  /** List of stored executed queries for the selected connection */
+  storedQueries: any[] = [];
+  
+  /** Currently selected stored query for editing */
+  selectedStoredQuery: any = null;
+  
+  /** Flag to show/hide the stored queries list */
+  showStoredQueries = false;
+  
+  /** Flag to show/hide the edit query form */
+  showEditQueryForm = false;
+  
+  /** Flag indicating if we're editing a stored query */
+  isEditingQuery = false;
+  
+  /** Form data for editing a stored query */
+  editQueryForm: any = {
+    name: '',
+    description: '',
+    query: '',
+    tags: []
+  };
 
   // ===== API MANAGEMENT PROPERTIES =====
   
@@ -201,6 +240,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     private apiService: ApiService,
     private dataBindingService: DataBindingService,
     private errorHandler: ErrorHandlerService,
+    private configService: ConfigService,
     private http: HttpClient // Added HttpClient injection
   ) {
     this.fileProcessingOptions = this.fileUploadService.getDefaultOptions();
@@ -222,14 +262,17 @@ export class DataManagementComponent implements OnInit, OnDestroy {
    * Unsubscribes from all RxJS subscriptions to prevent memory leaks
    */
   ngOnDestroy(): void {
-    this.subscription.unsubscribe();
+    if (this.subscription) {
+      this.subscription.unsubscribe();
+    }
   }
 
   /**
    * Test backend connection status
    */
   testBackendConnection(): void {
-    this.http.get('http://localhost:3000/health').subscribe({
+    const url = this.configService.apiUrl.replace('/api', '');
+    this.http.get(url+'/health').subscribe({
       next: (response) => {
         console.log('Backend connection successful:', response);
       },
@@ -250,8 +293,12 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     // Test backend connection first
     this.testBackendConnection();
     
-    // Load data from services
-    this.databaseConnections = this.databaseService.getConnections();
+    // Load data from services using Observables
+    this.databaseService.getConnections().subscribe(connections => {
+      this.databaseConnections = connections;
+      this.updateAvailableDataSources();
+    });
+    
     this.apiEndpoints = this.apiService.getEndpoints();
     this.uploadResults = this.fileUploadService.getUploadHistory();
     this.updateAvailableDataSources();
@@ -510,7 +557,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
 
   /**
    * Test database connection
-   * @param {any} connection - Database connection object
+   * 
+   * Tests the connection by sending the connection ID to the backend
+   * The backend retrieves the decrypted password and tests the connection
    */
   testConnection(connection: any): void {
     if (!connection.id) {
@@ -518,46 +567,28 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const testConnection = {
-      name: connection.name,
-      type: connection.type,
-      host: connection.host,
-      port: connection.port,
-      username: connection.username,
-      password: connection.password,
-      database: connection.database,
-      ssl: connection.ssl || false,
-      connectionTimeout: connection.connectionTimeout || 30000,
-      maxConnections: connection.maxConnections || 10
-    };
-
-    this.databaseService.testConnection(testConnection).subscribe({
+    // Simply send the connection ID to the backend
+    // The backend will retrieve the decrypted password from the database
+    this.databaseService.testConnection(connection).subscribe({
       next: (response: any) => {
-        // Check HTTP status code first
-        if (response && response.status >= 200 && response.status < 300) {
-          //console.log("working error ", response);
-          // Success response
-          if (response.body) {
-            alert('Connection successful!');
-            this.databaseService.activateConnection(connection.id).subscribe({
-              next: (success) => {
-                if (success) {
-                  console.log('Connection activated successfully');
-                } else {
-                  console.log('Failed to activate connection');
-                }
-              },
-              error: (error) => {
-                console.error('Failed to activate connection:', error);
+        console.log("response ", response);
+        // The DatabaseService already handles HTTP responses and returns parsed data
+        if (response && response?.success) {
+          alert('Connection successful!');
+          this.databaseService.activateConnection(connection.id).subscribe({
+            next: (success) => {
+              if (success) {
+                console.log('Connection activated successfully');
+              } else {
+                console.log('Failed to activate connection');
               }
-            });
-          } else {
-            alert('Connection failed: ' + (response.body?.message || 'Unknown error'));
-          }
+            },
+            error: (error) => {
+              console.error('Failed to activate connection:', error);
+            }
+          });
         } else {
-          // Handle different status codes
-          const errorMessage = this.errorHandler.handleApiError({ status: response.status, error: response.body });
-          alert(this.errorHandler.formatErrorForDisplay(errorMessage));
+          alert('Connection failed: ' + (response?.message || 'Unknown error'));
         }
       },
       error: (error: any) => {
@@ -573,6 +604,98 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   }
 
   /**
+   * Sanitize query text by removing forbidden keywords
+   * @param text - The query text to sanitize
+   * @returns Sanitized query text
+   */
+  sanitizeQueryText(text: string): string {
+    if (!text || typeof text !== 'string') return '';
+    
+    let sanitizedText = text;
+    
+    // Remove forbidden keywords (case-insensitive)
+    this.forbiddenKeywords.forEach(keyword => {
+      const regex = new RegExp(`\\b${keyword}\\b`, 'gi');
+      sanitizedText = sanitizedText.replace(regex, '');
+    });
+    
+    // Clean up extra whitespace
+    sanitizedText = sanitizedText.replace(/\s+/g, ' ').trim();
+    
+    return sanitizedText;
+  }
+
+  /**
+   * Handle query text input changes with real-time sanitization
+   * @param event - The input event
+   */
+  onQueryTextChange(event: any): void {
+    const originalText = event.target.value;
+    const sanitizedText = this.sanitizeQueryText(originalText);
+    
+    // Only update if the text was actually changed
+    if (originalText !== sanitizedText) {
+      this.queryText = sanitizedText;
+      // Update the textarea value
+      event.target.value = sanitizedText;
+      
+      // Show a brief notification that forbidden keywords were removed
+      this.showQuerySanitizationNotice();
+    } else {
+      this.queryText = originalText;
+    }
+  }
+
+  /**
+   * Show a brief notice when query text is sanitized
+   */
+  private showQuerySanitizationNotice(): void {
+    this.sanitizationMessage = '⚠️ Forbidden keywords removed for security';
+    
+    // Clear the message after 3 seconds
+    setTimeout(() => {
+      this.sanitizationMessage = '';
+    }, 3000);
+    
+    console.log('Query sanitized: Forbidden keywords removed');
+  }
+
+  /**
+   * Handle edit query text input changes with real-time sanitization
+   * @param event - The input event
+   */
+  onEditQueryTextChange(event: any): void {
+    const originalText = event.target.value;
+    const sanitizedText = this.sanitizeQueryText(originalText);
+    
+    // Only update if the text was actually changed
+    if (originalText !== sanitizedText) {
+      this.editQueryForm.query = sanitizedText;
+      // Update the textarea value
+      event.target.value = sanitizedText;
+      
+      // Show a brief notification that forbidden keywords were removed
+      this.showEditQuerySanitizationNotice();
+    } else {
+      this.editQueryForm.query = originalText;
+    }
+  }
+
+  /**
+   * Show a brief notice when edit query text is sanitized
+   */
+  private showEditQuerySanitizationNotice(): void {
+    this.editSanitizationMessage = '⚠️ Forbidden keywords removed for security';
+    
+    // Clear the message after 3 seconds
+    setTimeout(() => {
+      this.editSanitizationMessage = '';
+    }, 3000);
+    
+    console.log('Edit query sanitized: Forbidden keywords removed');
+  }
+
+  /**
    * Executes a SQL query against the selected database connection
    * 
    * Executes the query text and adds the result to the query history
@@ -580,11 +703,15 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   executeQuery(): void {
     if (!this.selectedConnection || !this.selectedConnection.id || !this.queryText.trim()) return;
 
+    // Final sanitization before execution
+    this.queryText = this.sanitizeQueryText(this.queryText);
+
     this.isExecutingQuery = true;
     this.databaseService.executeQuery(this.selectedConnection.id, this.queryText).subscribe({
       next: (result) => {
         this.isExecutingQuery = false;
         this.queryResults.unshift(result);
+        console.log("result ", result);
         this.databaseService.addToQueryHistory(this.selectedConnection!.id!, this.queryText, result);
       },
       error: (error) => {
@@ -717,6 +844,133 @@ export class DataManagementComponent implements OnInit, OnDestroy {
         }
       });
     }
+  }
+
+  // ===== EXECUTED QUERIES MANAGEMENT =====
+
+  /**
+   * Loads stored queries for the currently selected database connection
+   * 
+   * @param connection - The database connection to load queries for
+   */
+  loadStoredQueries(connection: DatabaseConnection): void {
+    if (!connection.id) {
+      alert('Cannot load queries: Connection ID is missing');
+      return;
+    }
+    this.databaseService.getExecutedQueries(connection.id).subscribe({
+      next: (queries: any[]) => {
+        this.storedQueries = queries;
+        this.showStoredQueries = true;
+      },
+      error: (error: any) => {
+        console.error('Failed to load stored queries:', error);
+        this.storedQueries = [];
+      }
+    });
+  }
+
+  /* when click on execute stored query, execute the query and show the result */
+  storedQueryResult: any = {};
+  executeStoredQuery(query: any): void {
+    this.databaseService.executeQuery(query.connectionId, query.query).subscribe({
+      next: (result) => {
+        console.log('result', result);
+        this.storedQueryResult = result;
+      }
+    });
+  }
+
+  /**
+   * Shows the form to edit a stored query
+   * 
+   * @param query - The stored query to edit
+   */
+  editStoredQuery(query: any): void {
+    this.selectedStoredQuery = query;
+    this.editQueryForm = { ...query };
+    this.isEditingQuery = true;
+    this.showEditQueryForm = true;
+  }
+
+  /**
+   * Saves the edited stored query
+   */
+  saveStoredQuery(): void {
+    if (!this.selectedStoredQuery) return;
+
+    // Sanitize the query before saving
+    const sanitizedQuery = this.sanitizeQueryText(this.editQueryForm.query);
+
+    const updatedQuery: any = {
+      ...this.selectedStoredQuery,
+      ...this.editQueryForm,
+      query: sanitizedQuery
+    };
+
+    this.databaseService.updateExecutedQuery(this.selectedStoredQuery.id, updatedQuery).subscribe({
+      next: (success: any) => {
+        if (success) {
+          console.log('Stored query updated successfully');
+          this.showEditQueryForm = false;
+          this.isEditingQuery = false;
+          this.selectedStoredQuery = null;
+          this.loadStoredQueries(this.selectedConnection!); // Reload queries after update
+        } else {
+          alert('Failed to update stored query');
+        }
+      },
+      error: (error: any) => {
+        console.error('Failed to update stored query:', error);
+        alert(`Failed to update stored query: ${error.message || 'Unknown error'}`);
+      }
+    });
+  }
+
+  /**
+   * Deletes a stored query
+   * 
+   * @param id - The ID of the stored query to delete
+   */
+  deleteStoredQuery(id: string): void {
+    if (confirm('Are you sure you want to delete this stored query?')) {
+      this.databaseService.deleteExecutedQuery(id).subscribe({
+        next: (success: boolean) => {
+          if (success) {
+            console.log('Stored query deleted successfully');
+            this.showEditQueryForm = false;
+            this.isEditingQuery = false;
+            this.selectedStoredQuery = null;
+            this.loadStoredQueries(this.selectedConnection!); // Reload queries after deletion
+          } else {
+            alert('Failed to delete stored query');
+          }
+        },
+        error: (error: any) => {
+          console.error('Failed to delete stored query:', error);
+          alert(`Failed to delete stored query: ${error.message || 'Unknown error'}`);
+        }
+      });
+    }
+  }
+
+  /**
+   * Cancels the stored query form and resets to default state
+   */
+  cancelEditQueryForm(): void {
+    this.showEditQueryForm = false;
+    this.isEditingQuery = false;
+    this.selectedStoredQuery = null;
+  }
+
+  /**
+   * Handles changes to the tags input field
+   * 
+   * @param event - The input event
+   */
+  onTagsInputChange(event: any): void {
+    const value = event.target?.value || '';
+    this.editQueryForm.tags = value.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag);
   }
 
   // ===== API METHODS =====
@@ -1187,8 +1441,11 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       const reader = new FileReader();
       reader.onload = (e: any) => {
         const config = e.target.result;
-        if (this.databaseService.importConnections(config)) {
+        const success = this.databaseService.importConnections(config);
+        if (success) {
           alert('Connections imported successfully!');
+          // Refresh the connections list
+          this.databaseService.refreshConnections().subscribe();
         } else {
           alert('Failed to import connections!');
         }
@@ -1491,5 +1748,16 @@ export class DataManagementComponent implements OnInit, OnDestroy {
         filename
       );
     }
+  }
+
+  /**
+   * Selects a database connection and loads its stored queries
+   * 
+   * @param connection - The database connection to select
+   */
+  selectDatabaseConnection(connection: DatabaseConnection): void {
+    this.selectedConnection = connection;
+    this.queryText = ''; // Clear any existing query text
+    this.loadStoredQueries(connection);
   }
 }

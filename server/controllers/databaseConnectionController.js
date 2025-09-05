@@ -153,14 +153,23 @@ class DatabaseConnectionController {
   }
 
   /**
-   * Get database connection by ID
+   * Get connection by ID
    * @param {Object} req - Express request object
    * @param {Object} res - Express response object
    */
   async getConnectionById(req, res) {
     try {
       const { id } = req.params;
-      const connection = await this.repository.findById(parseInt(id));
+      
+      if (!id) {
+        return res.status(400).json({
+          success: false,
+          message: 'Connection ID is required',
+          timestamp: new Date().toISOString()
+        });
+      }
+
+      const connection = await this.repository.findById(id);
       
       if (!connection) {
         return res.status(404).json({
@@ -170,14 +179,10 @@ class DatabaseConnectionController {
         });
       }
 
-      // Remove sensitive data for API response
-      const safeConnection = connection.toJSON();
-      safeConnection.password = '****'; // Hide password
-
       res.status(200).json({
         success: true,
         message: 'Database connection retrieved successfully',
-        data: safeConnection,
+        data: connection.toJSON(),
         timestamp: new Date().toISOString()
       });
     } catch (error) {
@@ -275,101 +280,6 @@ class DatabaseConnectionController {
           timestamp: new Date().toISOString()
         });
       }
-    }
-  }
-
-  /**
-   * Test database connection
-   * @param {Object} req - Express request object
-   * @param {Object} res - Express response object
-   */
-  async testConnection(req, res) {
-    try {
-      const connectionData = req.body;
-      
-      // Create connection object for testing
-      const connection = new DatabaseConnection(connectionData);
-      
-      // Validate connection data
-      const validation = connection.validate();
-      if (!validation.isValid) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid connection data',
-          errors: validation.errors,
-          timestamp: new Date().toISOString()
-        });
-      }
-
-      // Test connection using connection manager
-      const startTime = Date.now();
-      const connectionInfo = await connectionManager.getConnection(connection.type, connection.getConnectionConfig());
-      
-      if (!connectionInfo || !connectionInfo.connection) {
-        return res.status(500).json({
-          success: false,
-          message: 'Failed to establish database connection',
-          timestamp: new Date().toISOString()
-        });
-      }
-
-      const { connection: dbConnection, pool, kind } = connectionInfo;
-      const elapsedMs = Date.now() - startTime;
-
-      // Test a simple query
-      let testResult;
-      try {
-        switch (kind) {
-          case 'postgres':
-            testResult = await dbConnection.query('SELECT 1 as test');
-            break;
-          case 'mysql':
-            testResult = await dbConnection.query('SELECT 1 as test');
-            break;
-          case 'mssql':
-            testResult = await dbConnection.request().query('SELECT 1 as test');
-            break;
-          case 'mongodb':
-            testResult = await dbConnection.db().admin().ping();
-            break;
-          default:
-            throw new Error(`Unsupported database type: ${kind}`);
-        }
-
-        // Release connection
-        if (pool) {
-          await pool.release(dbConnection);
-        }
-
-        res.status(200).json({
-          success: true,
-          message: 'Database connection test successful',
-          data: {
-            type: connection.type,
-            host: connection.host,
-            port: connection.port,
-            database: connection.database,
-            elapsedMs,
-            testResult: testResult || 'Connection established'
-          },
-          timestamp: new Date().toISOString()
-        });
-      } catch (queryError) {
-        // Release connection on error
-        if (pool) {
-          await pool.release(dbConnection);
-        }
-        
-        throw queryError;
-      }
-    } catch (error) {
-      console.error('❌ Test connection error:', error);
-      res.status(500).json({
-        success: false,
-        message: 'Database connection test failed',
-        error: error.message,
-        timestamp: new Date().toISOString()
-      });
     }
   }
 

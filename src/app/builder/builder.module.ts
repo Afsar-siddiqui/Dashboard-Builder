@@ -5,6 +5,7 @@ import { RouterModule } from '@angular/router';
 import { HttpClientModule } from '@angular/common/http';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { GridsterModule } from 'angular-gridster2';
+import { SharedModule } from '../shared/shared.module';
 
 // Components
 import { ShellComponent } from './shell/shell.component';
@@ -31,6 +32,8 @@ import { WidgetRegistryService } from './services/widget-registry.service';
 import { ThemeService } from './services/theme.service';
 import { AutoSaveService } from './services/auto-save.service';
 import { DashboardTemplateService } from './services/dashboard-template.service';
+import { PermissionService } from '../core/permission.service';
+import { AuthService } from '../core/auth.service';
 import { AIAssistantService } from './services/ai-assistant.service';
 
 // Core Services (imported from core module)
@@ -66,6 +69,7 @@ import { WidgetDataBindingService } from '../core/widget-data-binding.service';
     HttpClientModule,
     DragDropModule,
     GridsterModule,
+    SharedModule,
     RouterModule.forChild([
       { path: '', component: ShellComponent }
     ])
@@ -82,7 +86,9 @@ import { WidgetDataBindingService } from '../core/widget-data-binding.service';
     DatabaseService,
     ApiService,
     RealTimeDataService,
-    WidgetDataBindingService
+    WidgetDataBindingService,
+    PermissionService,
+    AuthService
   ]
 })
 export class BuilderModule { }

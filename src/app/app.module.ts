@@ -6,7 +6,13 @@ import { ReactiveFormsModule } from '@angular/forms';
 
 import { AppComponent } from './app.component';
 import { AppRoutingModule } from './app-routing.module';
-import { DashboardStateService } from './core/dashboard-state.service';
+import { AuthService } from './core/auth.service';
+import { PermissionService } from './core/permission.service';
+import { AppInitService } from './core/app-init.service';
+import { ConfigService } from './core/config.service';
+import { SharedModule } from './shared/shared.module';
+import { AuthGuard } from './auth/guards/auth.guard';
+import { GuestGuard } from './auth/guards/guest.guard';
 
 @NgModule({
   declarations: [
@@ -17,9 +23,17 @@ import { DashboardStateService } from './core/dashboard-state.service';
     RouterModule,
     AppRoutingModule,
     HttpClientModule,
-    ReactiveFormsModule
+    ReactiveFormsModule,
+    SharedModule
   ],
-  providers: [DashboardStateService],
+  providers: [
+    AuthService,
+    PermissionService,
+    AppInitService,
+    ConfigService,
+    AuthGuard,
+    GuestGuard
+  ],
   bootstrap: [AppComponent]
 })
 export class AppModule { }

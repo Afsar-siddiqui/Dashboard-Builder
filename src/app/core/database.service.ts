@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
-import { map, catchError, timeout } from 'rxjs/operators';
+import { map, catchError, timeout, tap } from 'rxjs/operators';
 
 export interface DatabaseConnection {
   id?: string;
@@ -30,76 +30,37 @@ export interface QueryResult {
   success: boolean;
   data?: any[];
   columns?: string[];
-  rowCount?: number;
-  executionTime?: number;
   error?: string;
-  query: string;
+  executionTime?: number;
   timestamp: Date;
+  rowCount?: number;
 }
 
-export interface QueryHistory {
-  id: string;
-  query: string;
-  result: QueryResult;
-  connectionId: string;
-  timestamp: Date;
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  message: string;
+  timestamp: string;
 }
 
-export interface DatabaseSchema {
-  tables: TableInfo[];
-  views: ViewInfo[];
-  procedures: ProcedureInfo[];
-}
-
-export interface TableInfo {
-  name: string;
-  columns: ColumnInfo[];
-  rowCount: number;
-  size: string;
-}
-
-export interface ViewInfo {
-  name: string;
-  definition: string;
-}
-
-export interface ProcedureInfo {
-  name: string;
-  parameters: ParameterInfo[];
-  definition: string;
-}
-
-export interface ColumnInfo {
-  name: string;
-  type: string;
-  nullable: boolean;
-  defaultValue?: any;
-  isPrimaryKey: boolean;
-  isForeignKey: boolean;
-}
-
-export interface ParameterInfo {
-  name: string;
-  type: string;
-  direction: 'in' | 'out' | 'inout';
-  defaultValue?: any;
+export interface ConnectionTestResult {
+  success: boolean;
+  message: string;
+  connectionTime?: number;
+  details?: any;
 }
 
 @Injectable({
   providedIn: 'root'
 })
 export class DatabaseService {
+  private apiBaseUrl = 'http://localhost:3000/api';
   private connectionsSubject = new BehaviorSubject<DatabaseConnection[]>([]);
-  private queryHistorySubject = new BehaviorSubject<QueryHistory[]>([]);
-  private activeConnectionsSubject = new BehaviorSubject<Map<string, boolean>>(new Map());
+  private queryHistorySubject = new BehaviorSubject<QueryResult[]>([]);
 
-  public connections$ = this.connectionsSubject.asObservable();
-  public queryHistory$ = this.queryHistorySubject.asObservable();
-  public activeConnections$ = this.activeConnectionsSubject.asObservable();
-
-  private readonly storageKey = 'dashboard_database_connections_v1';
-  private readonly historyKey = 'dashboard_query_history_v1';
-  private readonly apiBaseUrl = 'http://localhost:3000/api';
+  // Observable streams
+  public readonly connections$ = this.connectionsSubject.asObservable();
+  public readonly queryHistory$ = this.queryHistorySubject.asObservable();
 
   constructor(private http: HttpClient) {
     this.loadConnections();
@@ -107,197 +68,10 @@ export class DatabaseService {
   }
 
   /**
-   * Test database connection
-   */
-  testConnection(connection: Omit<DatabaseConnection, 'id' | 'active' | 'lastConnected' | 'lastQuery'>): Observable<any> {
-    const payload = {
-      kind: connection.type,
-      host: connection.host,
-      port: connection.port,
-      user: connection.username,
-      password: connection.password,
-      database: connection.database,
-      ssl: connection.ssl
-    };
-    //http://localhost:3000/api/datasource/test-db
-    return this.http.post<{ ok: boolean; message: string }>(this.apiBaseUrl+'/datasource/test', payload, { 
-      observe: 'response' 
-    }).pipe(
-      timeout(10000),
-      map(response => response),
-      catchError(error => {
-        // Return error with status code information
-        return throwError(() => error);
-      })
-    );
-  }
-
-  /**
-   * Execute SQL query
-   */
-  executeQuery(connectionId: string, query: string): Observable<QueryResult> {
-    const connection = this.getConnection(connectionId);
-    if (!connection) {
-      return throwError(() => new Error('Connection not found'));
-    }
-
-    const startTime = Date.now();
-    const payload = {
-      connectionId,
-      query,
-      connection: {
-        kind: connection.type,
-        host: connection.host,
-        port: connection.port,
-        user: connection.username,
-        password: connection.password,
-        database: connection.database,
-        ssl: connection.ssl
-      }
-    };
-
-    return this.http.post<QueryResult>('http://localhost:3000/api/database/execute-query', payload).pipe(
-      timeout(30000),
-      map(result => ({
-        ...result,
-        executionTime: Date.now() - startTime,
-        timestamp: new Date()
-      })),
-      catchError(error => {
-        const errorResult: QueryResult = {
-          success: false,
-          error: error.message || 'Query execution failed',
-          query,
-          timestamp: new Date(),
-          executionTime: Date.now() - startTime
-        };
-        return of(errorResult);
-      })
-    );
-  }
-
-  /**
-   * Get database schema
-   */
-  getSchema(connectionId: string): Observable<DatabaseSchema> {
-    const connection = this.getConnection(connectionId);
-    if (!connection) {
-      return throwError(() => new Error('Connection not found'));
-    }
-
-    const payload = {
-      connectionId,
-      connection: {
-        kind: connection.type,
-        host: connection.host,
-        port: connection.port,
-        user: connection.username,
-        password: connection.password,
-        database: connection.database,
-        ssl: connection.ssl
-      }
-    };
-
-    return this.http.get<DatabaseSchema>(`http://localhost:3000/api/database/schema/${connectionId}`).pipe(
-      timeout(15000),
-      catchError(() => of(this.getMockSchema()))
-    );
-  }
-
-  /**
-   * Create new database connection
-   */
-  createConnection(connection: Omit<DatabaseConnection, 'id' | 'active' | 'lastConnected' | 'lastQuery'>): Observable<DatabaseConnection> {
-    return this.http.post<{ success: boolean; data: DatabaseConnection; message: string }>(
-      `${this.apiBaseUrl}/database-connections/`, 
-      connection
-    ).pipe(
-      map(response => {
-        if (response.success) {
-          const newConnection = response.data;
-          const connections = [...this.connectionsSubject.value, newConnection];
-          this.connectionsSubject.next(connections);
-          return newConnection;
-        } else {
-          throw new Error(response.message || 'Failed to create connection');
-        }
-      }),
-      catchError(error => {
-        console.error('Error creating connection:', error);
-        return throwError(() => error);
-      })
-    );
-  }
-
-  /**
-   * Update database connection
-   */
-  updateConnection(id: string, updates: Partial<DatabaseConnection>): Observable<DatabaseConnection> {
-    return this.http.put<{ success: boolean; data: DatabaseConnection; message: string }>(
-      `${this.apiBaseUrl}/database-connections/${id}`, 
-      updates
-    ).pipe(
-      map(response => {
-        if (response.success) {
-          const updatedConnection = response.data;
-          const connections = this.connectionsSubject.value.map(c => 
-            c.id === id ? updatedConnection : c
-          );
-          this.connectionsSubject.next(connections);
-          return updatedConnection;
-        } else {
-          throw new Error(response.message || 'Failed to update connection');
-        }
-      }),
-      catchError(error => {
-        console.error('Error updating connection:', error);
-        return throwError(() => error);
-      })
-    );
-  }
-
-  /**
-   * Delete database connection
-   */
-  deleteConnection(id: string): Observable<boolean> {
-    return this.http.delete<{ success: boolean; message: string }>(
-      `${this.apiBaseUrl}/database-connections/${id}`
-    ).pipe(
-      map(response => {
-        if (response.success) {
-          const connections = this.connectionsSubject.value.filter(c => c.id !== id);
-          this.connectionsSubject.next(connections);
-          return true;
-        } else {
-          throw new Error(response.message || 'Failed to delete connection');
-        }
-      }),
-      catchError(error => {
-        console.error('Error deleting connection:', error);
-        return throwError(() => error);
-      })
-    );
-  }
-
-  /**
-   * Get connection by ID
-   */
-  getConnection(id: string): DatabaseConnection | undefined {
-    return this.connectionsSubject.value.find(c => c.id === id);
-  }
-
-  /**
-   * Get all connections
-   */
-  getConnections(): DatabaseConnection[] {
-    return this.connectionsSubject.value;
-  }
-
-  /**
    * Load connections from backend
    */
   loadConnections(): void {
-    this.http.get<{ success: boolean; data: DatabaseConnection[]; message: string }>(
+    this.http.get<ApiResponse<DatabaseConnection[]>>(
       `${this.apiBaseUrl}/database-connections/`
     ).subscribe({
       next: (response) => {
@@ -316,19 +90,189 @@ export class DatabaseService {
   }
 
   /**
-   * Activate connection
+   * Load query history from localStorage (for now)
+   */
+  private loadQueryHistory(): void {
+    try {
+      const history = localStorage.getItem('queryHistory');
+      if (history) {
+        this.queryHistorySubject.next(JSON.parse(history));
+      }
+    } catch (error) {
+      console.error('Error loading query history:', error);
+    }
+  }
+
+  /**
+   * Save query history to localStorage
+   */
+  private saveQueryHistory(): void {
+    try {
+      localStorage.setItem('queryHistory', JSON.stringify(this.queryHistorySubject.value));
+    } catch (error) {
+      console.error('Error saving query history:', error);
+    }
+  }
+
+  /**
+   * Get all connections as Observable
+   */
+  getConnections(): Observable<DatabaseConnection[]> {
+    return this.connections$;
+  }
+
+  /**
+   * Get all connections as array (for backward compatibility)
+   */
+  getConnectionsArray(): DatabaseConnection[] {
+    return this.connectionsSubject.value;
+  }
+
+  /**
+   * Get connection by ID
+   */
+  getConnectionById(id: string): Observable<DatabaseConnection | null> {
+    return this.http.get<ApiResponse<DatabaseConnection>>(
+      `${this.apiBaseUrl}/database-connections/${id}`
+    ).pipe(
+      map(response => response.success ? response.data : null),
+      catchError(error => {
+        console.error('Error getting connection by ID:', error);
+        return of(null);
+      })
+    );
+  }
+
+  /**
+   * Create new database connection
+   */
+  createConnection(connection: Omit<DatabaseConnection, 'id' | 'active' | 'lastConnected' | 'lastQuery'>): Observable<DatabaseConnection> {
+    return this.http.post<ApiResponse<DatabaseConnection>>(
+      `${this.apiBaseUrl}/database-connections/`, 
+      connection
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          const newConnection = response.data;
+          // Update local state
+          const connections = [...this.connectionsSubject.value, newConnection];
+          this.connectionsSubject.next(connections);
+          return newConnection;
+        } else {
+          throw new Error(response.message || 'Failed to create connection');
+        }
+      }),
+      catchError(error => {
+        console.error('Error creating connection:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Update existing database connection
+   */
+  updateConnection(id: string, updates: Partial<Omit<DatabaseConnection, 'id' | 'active' | 'lastConnected' | 'lastQuery'>>): Observable<DatabaseConnection> {
+    return this.http.put<ApiResponse<DatabaseConnection>>(
+      `${this.apiBaseUrl}/database-connections/${id}`, 
+      updates
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          const updatedConnection = response.data;
+          // Update local state
+          const connections = this.connectionsSubject.value.map(conn => 
+            conn.id === id ? updatedConnection : conn
+          );
+          this.connectionsSubject.next(connections);
+          return updatedConnection;
+        } else {
+          throw new Error(response.message || 'Failed to update connection');
+        }
+      }),
+      catchError(error => {
+        console.error('Error updating connection:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Delete database connection
+   */
+  deleteConnection(id: string): Observable<boolean> {
+    return this.http.delete<ApiResponse<boolean>>(
+      `${this.apiBaseUrl}/database-connections/${id}`
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          // Remove from local state
+          const connections = this.connectionsSubject.value.filter(conn => conn.id !== id);
+          this.connectionsSubject.next(connections);
+          return true;
+        } else {
+          throw new Error(response.message || 'Failed to delete connection');
+        }
+      }),
+      catchError(error => {
+        console.error('Error deleting connection:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Test database connection
+   */
+  testConnection(connection: Omit<DatabaseConnection, 'active' | 'lastConnected' | 'lastQuery'> | string): Observable<ConnectionTestResult> {
+    // If connection is a string (ID), send just the ID
+    // If connection is an object, send the full connection details (for backward compatibility)
+    let payload: any;
+    
+    if (typeof connection === 'string') {
+      payload = { connectionId: connection };
+    } else {
+      // For backward compatibility, map the connection object to the expected format
+      payload = {
+        connectionId: connection?.id,
+        kind: connection.type,
+        host: connection.host,
+        port: connection.port,
+        user: connection.username,
+        password: connection.password,
+        database: connection.database,
+        ssl: connection.ssl || false
+      };
+    }
+
+    return this.http.post<ApiResponse<ConnectionTestResult>>(
+      `${this.apiBaseUrl}/database-connections/test`,
+      payload
+    ).pipe(
+      map(response => {
+        return response;
+      }),
+      catchError(error => {
+        console.error('Error testing connection:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Activate database connection
    */
   activateConnection(id: string): Observable<boolean> {
-    return this.http.post<{ success: boolean; data: DatabaseConnection; message: string }>(
-      `${this.apiBaseUrl}/database-connections/${id}/activate`, 
+    return this.http.post<ApiResponse<boolean>>(
+      `${this.apiBaseUrl}/database-connections/${id}/activate`,
       {}
     ).pipe(
       map(response => {
         if (response.success) {
-          const connections = this.connectionsSubject.value.map(c => ({
-            ...c,
-            active: c.id === id
-          }));
+          // Update local state
+          const connections = this.connectionsSubject.value.map(conn => 
+            conn.id === id ? { ...conn, active: true } : conn
+          );
           this.connectionsSubject.next(connections);
           return true;
         } else {
@@ -343,17 +287,18 @@ export class DatabaseService {
   }
 
   /**
-   * Deactivate connection
+   * Deactivate database connection
    */
   deactivateConnection(id: string): Observable<boolean> {
-    return this.http.post<{ success: boolean; data: DatabaseConnection; message: string }>(
-      `${this.apiBaseUrl}/database-connections/${id}/deactivate`, 
+    return this.http.post<ApiResponse<boolean>>(
+      `${this.apiBaseUrl}/database-connections/${id}/deactivate`,
       {}
     ).pipe(
       map(response => {
         if (response.success) {
-          const connections = this.connectionsSubject.value.map(c => 
-            c.id === id ? { ...c, active: false } : c
+          // Update local state
+          const connections = this.connectionsSubject.value.map(conn => 
+            conn.id === id ? { ...conn, active: false } : conn
           );
           this.connectionsSubject.next(connections);
           return true;
@@ -369,18 +314,200 @@ export class DatabaseService {
   }
 
   /**
+   * Execute SQL query
+   */
+  executeQuery(connectionId: string, query: string): Observable<any> {
+    return this.http.post<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/execute-query`,
+      { connectionId, query }
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          const result = response.data;
+          // Add to query history
+          this.addToQueryHistory(connectionId, query, result);
+          return response;
+        } else {
+          throw new Error(response.message || 'Query execution failed');
+        }
+      }),
+      catchError(error => {
+        console.error('Error executing query:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Get executed queries for a specific connection
+   */
+  getExecutedQueries(connectionId?: string): Observable<any[]> {
+    const url = connectionId 
+      ? `${this.apiBaseUrl}/datasource/connections/${connectionId}/queries`
+      : `${this.apiBaseUrl}/datasource/executed-queries`;
+    
+    return this.http.get<ApiResponse<any[]>>(url).pipe(
+      map(response => response.data || []),
+      catchError(error => {
+        console.error('Error getting executed queries:', error);
+        return of([]);
+      })
+    );
+  }
+
+  /**
+   * Get executed query by ID
+   */
+  getExecutedQueryById(queryId: string): Observable<any> {
+    return this.http.get<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/executed-queries/${queryId}`
+    ).pipe(
+      map(response => response.data),
+      catchError(error => {
+        console.error('Error getting executed query:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Update executed query metadata
+   */
+  updateExecutedQuery(queryId: string, updates: any): Observable<any> {
+    return this.http.put<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/executed-queries/${queryId}`,
+      updates
+    ).pipe(
+      map(response => response.data),
+      catchError(error => {
+        console.error('Error updating executed query:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Delete executed query
+   */
+  deleteExecutedQuery(queryId: string): Observable<boolean> {
+    return this.http.delete<ApiResponse<boolean>>(
+      `${this.apiBaseUrl}/datasource/executed-queries/${queryId}`
+    ).pipe(
+      map(response => response.success),
+      catchError(error => {
+        console.error('Error deleting executed query:', error);
+        return of(false);
+      })
+    );
+  }
+
+  /**
+   * Toggle favorite status of executed query
+   */
+  toggleQueryFavorite(queryId: string): Observable<any> {
+    return this.http.post<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/executed-queries/${queryId}/favorite`,
+      {}
+    ).pipe(
+      map(response => response.data),
+      catchError(error => {
+        console.error('Error toggling query favorite:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Add tags to executed query
+   */
+  addQueryTags(queryId: string, tags: string[]): Observable<any> {
+    return this.http.post<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/executed-queries/${queryId}/tags`,
+      { tags }
+    ).pipe(
+      map(response => response.data),
+      catchError(error => {
+        console.error('Error adding query tags:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Remove tags from executed query
+   */
+  removeQueryTags(queryId: string, tags: string[]): Observable<any> {
+    return this.http.delete<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/executed-queries/${queryId}/tags`,
+      { body: { tags } }
+    ).pipe(
+      map(response => response.data),
+      catchError(error => {
+        console.error('Error removing query tags:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Get database schema
+   */
+  getSchema(connectionId: string): Observable<any> {
+    return this.http.get<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/schema/${connectionId}`
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          return response.data;
+        } else {
+          throw new Error(response.message || 'Failed to get schema');
+        }
+      }),
+      catchError(error => {
+        console.error('Error getting schema:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Get available tables from database
+   */
+  getTables(connectionId: string): Observable<any> {
+    return this.http.post<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/tables`,
+      { connectionId }
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          return response.data;
+        } else {
+          throw new Error(response.message || 'Failed to get tables');
+        }
+      }),
+      catchError(error => {
+        console.error('Error getting tables:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
    * Add query to history
    */
   addToQueryHistory(connectionId: string, query: string, result: QueryResult): void {
-    const historyItem: QueryHistory = {
-      id: crypto.randomUUID(),
-      connectionId,
-      query,
-      result,
+    const history = this.queryHistorySubject.value;
+    const newEntry: QueryResult = {
+      ...result,
       timestamp: new Date()
     };
-
-    const history = [historyItem, ...this.queryHistorySubject.value].slice(0, 100); // Keep last 100 queries
+    history.unshift(newEntry);
+    
+    // Keep only last 50 queries
+    if (history.length > 50) {
+      history.splice(50);
+    }
+    
     this.queryHistorySubject.next(history);
     this.saveQueryHistory();
   }
@@ -388,8 +515,8 @@ export class DatabaseService {
   /**
    * Get query history
    */
-  getQueryHistory(): QueryHistory[] {
-    return this.queryHistorySubject.value;
+  getQueryHistory(): Observable<QueryResult[]> {
+    return this.queryHistory$;
   }
 
   /**
@@ -401,132 +528,108 @@ export class DatabaseService {
   }
 
   /**
-   * Get query history for specific connection
-   */
-  getQueryHistoryForConnection(connectionId: string): QueryHistory[] {
-    return this.queryHistorySubject.value.filter(h => h.connectionId === connectionId);
-  }
-
-  /**
-   * Export connection configuration
+   * Export connections to JSON
    */
   exportConnections(): string {
-    return JSON.stringify(this.connectionsSubject.value, null, 2);
+    const connections = this.connectionsSubject.value.map(conn => ({
+      ...conn,
+      password: '***REDACTED***' // Don't export passwords
+    }));
+    return JSON.stringify(connections, null, 2);
   }
 
   /**
-   * Import connection configuration
+   * Import connections from JSON
    */
-  importConnections(config: string): boolean {
+  importConnections(jsonData: string): boolean {
     try {
-      const connections = JSON.parse(config);
+      const connections = JSON.parse(jsonData);
       if (Array.isArray(connections)) {
-        this.connectionsSubject.next(connections);
-        this.saveConnections();
+        // Validate and add connections
+        connections.forEach(conn => {
+          if (conn.name && conn.type) {
+            this.createConnection(conn).subscribe({
+              next: (created) => console.log('Imported connection:', created.name),
+              error: (error) => console.error('Failed to import connection:', error)
+            });
+          }
+        });
         return true;
       }
       return false;
-    } catch {
+    } catch (error) {
+      console.error('Error importing connections:', error);
       return false;
     }
   }
 
   /**
-   * Get mock schema for development/testing
+   * Get connection statistics
    */
-  private getMockSchema(): DatabaseSchema {
-    return {
-      tables: [
-        {
-          name: 'users',
-          columns: [
-            { name: 'id', type: 'integer', nullable: false, isPrimaryKey: true, isForeignKey: false },
-            { name: 'name', type: 'varchar(255)', nullable: false, isPrimaryKey: false, isForeignKey: false },
-            { name: 'email', type: 'varchar(255)', nullable: false, isPrimaryKey: false, isForeignKey: false },
-            { name: 'created_at', type: 'timestamp', nullable: false, isPrimaryKey: false, isForeignKey: false }
-          ],
-          rowCount: 1250,
-          size: '2.5 MB'
-        },
-        {
-          name: 'orders',
-          columns: [
-            { name: 'id', type: 'integer', nullable: false, isPrimaryKey: true, isForeignKey: false },
-            { name: 'user_id', type: 'integer', nullable: false, isPrimaryKey: false, isForeignKey: true },
-            { name: 'amount', type: 'decimal(10,2)', nullable: false, isPrimaryKey: false, isForeignKey: false },
-            { name: 'status', type: 'varchar(50)', nullable: false, isPrimaryKey: false, isForeignKey: false }
-          ],
-          rowCount: 5670,
-          size: '8.1 MB'
+  getConnectionStatistics(): Observable<any> {
+    return this.http.get<ApiResponse<any>>(
+      `${this.apiBaseUrl}/database-connections/statistics`
+    ).pipe(
+      map(response => response.success ? response.data : null),
+      catchError(error => {
+        console.error('Error getting statistics:', error);
+        return of(null);
+      })
+    );
+  }
+
+  /**
+   * Search connections
+   */
+  searchConnections(searchTerm: string): Observable<DatabaseConnection[]> {
+    return this.http.get<ApiResponse<DatabaseConnection[]>>(
+      `${this.apiBaseUrl}/database-connections/search?q=${encodeURIComponent(searchTerm)}`
+    ).pipe(
+      map(response => response.success ? response.data : []),
+      catchError(error => {
+        console.error('Error searching connections:', error);
+        return of([]);
+      })
+    );
+  }
+
+  /**
+   * Refresh connections from backend
+   */
+  refreshConnections(): Observable<DatabaseConnection[]> {
+    return this.http.get<ApiResponse<DatabaseConnection[]>>(
+      `${this.apiBaseUrl}/database-connections/`
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          this.connectionsSubject.next(response.data || []);
+          return response.data || [];
+        } else {
+          throw new Error(response.message || 'Failed to refresh connections');
         }
-      ],
-      views: [
-        {
-          name: 'user_summary',
-          definition: 'SELECT u.id, u.name, COUNT(o.id) as order_count, SUM(o.amount) as total_amount FROM users u LEFT JOIN orders o ON u.id = o.user_id GROUP BY u.id, u.name'
-        }
-      ],
-      procedures: [
-        {
-          name: 'get_user_orders',
-          parameters: [
-            { name: 'user_id', type: 'integer', direction: 'in' }
-          ],
-          definition: 'SELECT * FROM orders WHERE user_id = user_id'
-        }
-      ]
-    };
+      }),
+      catchError(error => {
+        console.error('Error refreshing connections:', error);
+        return throwError(() => error);
+      })
+    );
   }
 
   /**
-   * Save connections to localStorage (kept for backward compatibility)
+   * Get active connections count
    */
-  private saveConnections(): void {
-    // This method is kept for backward compatibility but no longer used
-    // Connections are now stored in the backend database
-    console.log('Connections are now stored in backend database');
+  getActiveConnectionsCount(): Observable<number> {
+    return this.connections$.pipe(
+      map(connections => connections.filter(conn => conn.active).length)
+    );
   }
 
   /**
-   * Load connections from localStorage (kept for backward compatibility)
+   * Get connections by type
    */
-  private loadConnectionsFromStorage(): void {
-    try {
-      const saved = localStorage.getItem(this.storageKey);
-      if (saved) {
-        const connections = JSON.parse(saved);
-        this.connectionsSubject.next(connections);
-      }
-    } catch (error) {
-      console.error('Failed to load connections from localStorage:', error);
-      this.connectionsSubject.next([]);
-    }
-  }
-
-  /**
-   * Save query history to localStorage
-   */
-  private saveQueryHistory(): void {
-    try {
-      localStorage.setItem(this.historyKey, JSON.stringify(this.queryHistorySubject.value));
-    } catch (error) {
-      console.error('Failed to save query history:', error);
-    }
-  }
-
-  /**
-   * Load query history from localStorage
-   */
-  private loadQueryHistory(): void {
-    try {
-      const saved = localStorage.getItem(this.historyKey);
-      if (saved) {
-        const history = JSON.parse(saved);
-        this.queryHistorySubject.next(history);
-      }
-    } catch (error) {
-      console.error('Failed to load query history:', error);
-      this.queryHistorySubject.next([]);
-    }
+  getConnectionsByType(type: DatabaseConnection['type']): Observable<DatabaseConnection[]> {
+    return this.connections$.pipe(
+      map(connections => connections.filter(conn => conn.type === type))
+    );
   }
 }

@@ -1,0 +1,124 @@
+<header class="topbar">
+  <div class="topbar-left">
+    <button class="mobile-menu-toggle" (click)="onToggleMobileSidebar()">
+      <i class="fas fa-bars"></i>
+    </button>
+    <button class="sidebar-toggle-desktop" (click)="onToggleSidebar()">
+      <i class="fas fa-chevron-left"></i>
+    </button>
+    <!-- <div class="breadcrumb">
+      <span class="breadcrumb-item">Dashboard Builder</span>
+      <i class="fas fa-chevron-right breadcrumb-separator"></i>
+      <span class="breadcrumb-current">{{ pageTitle }}</span>
+    </div> -->
+  </div>
+
+  <div class="topbar-right">
+    <!-- Search -->
+    <div class="search-box">
+      <i class="fas fa-search"></i>
+      <input 
+        type="text" 
+        placeholder="Search dashboards, widgets..." 
+        class="search-input"
+        [(ngModel)]="searchTerm"
+        (keyup.enter)="onSearch()">
+    </div>
+
+    <!-- Notifications -->
+    <div class="notification-dropdown" [class.open]="notificationOpen">
+      <button class="notification-btn" (click)="toggleNotifications()">
+        <i class="fas fa-bell"></i>
+        <span class="notification-badge" *ngIf="getUnreadNotificationsCount() > 0">
+          {{ getUnreadNotificationsCount() }}
+        </span>
+      </button>
+      
+      <div class="notification-panel">
+        <div class="notification-header">
+          <h4>Notifications</h4>
+          <button class="mark-all-read" (click)="markAllNotificationsAsRead()" *ngIf="getUnreadNotificationsCount() > 0">
+            Mark all as read
+          </button>
+        </div>
+        
+        <div class="notification-list">
+          <div *ngIf="notifications.length === 0" class="no-notifications">
+            <i class="fas fa-bell-slash"></i>
+            <p>No notifications</p>
+          </div>
+          
+          <div 
+            *ngFor="let notification of notifications" 
+            class="notification-item"
+            [class.unread]="!notification.read"
+            (click)="markNotificationAsRead(notification.id)">
+            <div class="notification-icon" [class]="notification.type">
+              <i [class]="notification.icon"></i>
+            </div>
+            <div class="notification-content">
+              <div class="notification-title">{{ notification.title }}</div>
+              <div class="notification-message">{{ notification.message }}</div>
+              <div class="notification-time">{{ notification.time | date:'short' }}</div>
+            </div>
+            <div class="notification-actions">
+              <button class="notification-action" (click)="dismissNotification(notification)">
+                <i class="fas fa-times"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        
+        <div class="notification-footer">
+          <a href="#" class="view-all-notifications">View all notifications</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- User Menu -->
+    <div class="user-menu" [class.open]="userMenuOpen">
+      <button class="user-menu-toggle" (click)="toggleUserMenu()">
+        <div class="user-avatar-small">
+          <i class="fas fa-user"></i>
+        </div>
+        <span class="user-name-small">{{ currentUser?.firstName }}</span>
+        <i class="fas fa-chevron-down"></i>
+      </button>
+      
+      <div class="user-dropdown">
+        <div class="user-dropdown-header">
+          <div class="user-info-large">
+            <div class="user-avatar-large">
+              <i class="fas fa-user"></i>
+            </div>
+            <div class="user-details-large">
+              <div class="user-name-large">{{ currentUser?.firstName }} {{ currentUser?.lastName }}</div>
+              <div class="user-email-large">{{ currentUser?.email }}</div>
+              <div class="user-role-large">{{ userRole | titlecase }}</div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="user-dropdown-menu">
+          <a class="dropdown-item" (click)="onProfileClick()">
+            <i class="fas fa-user"></i>
+            <span>Profile</span>
+          </a>
+          <a class="dropdown-item" (click)="onSettingsClick()">
+            <i class="fas fa-cog"></i>
+            <span>Settings</span>
+          </a>
+          <a class="dropdown-item">
+            <i class="fas fa-question-circle"></i>
+            <span>Help & Support</span>
+          </a>
+          <div class="dropdown-divider"></div>
+          <a class="dropdown-item logout" (click)="onLogout()">
+            <i class="fas fa-sign-out-alt"></i>
+            <span>Logout</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>

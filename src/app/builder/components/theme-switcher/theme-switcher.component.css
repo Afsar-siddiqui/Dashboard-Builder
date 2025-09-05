@@ -6,9 +6,10 @@
 .theme-toggle-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 8px;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 11px;
   transition: all 0.3s ease;
 }
 
@@ -19,7 +20,7 @@
 
 .theme-name {
   font-weight: 500;
-  font-size: 14px;
+  font-size: 11px;
 }
 
 .theme-panel {

@@ -1,0 +1,410 @@
+<div class="user-management-container">
+  <!-- Header Section -->
+  <div class="page-header">
+    <div class="header-content">
+      <div class="header-left">
+        <div class="header-icon">
+          <i class="fas fa-users"></i>
+        </div>
+        <div class="header-text">
+          <h1 class="page-title">User Management</h1>
+          <p class="page-subtitle">Manage users, roles, and permissions</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-outline-light me-2" (click)="refreshUsers()">
+          <i class="fas fa-sync-alt me-2"></i>
+          Refresh
+        </button>
+        <button class="btn btn-primary" (click)="toggleCreateForm()">
+          <i class="fas fa-plus me-2"></i>
+          {{ showCreateForm ? 'Hide Form' : 'Add User' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <!-- Create/Edit User Form -->
+    <div *ngIf="showCreateForm || isEditing" class="form-section">
+      <div class="form-card">
+        <div class="form-header">
+          <div class="form-icon">
+            <i class="fas" [class.fa-user-plus]="!isEditing" [class.fa-user-edit]="isEditing"></i>
+          </div>
+          <div class="form-title">
+            <h3>{{ isEditing ? 'Edit User' : 'Create New User' }}</h3>
+            <p>{{ isEditing ? 'Update user information and permissions' : 'Fill in the details to create a new user account' }}</p>
+          </div>
+        </div>
+        
+        <div class="form-body">
+          <form [formGroup]="isEditing ? editUserForm : createUserForm" 
+                (ngSubmit)="isEditing ? onUpdateUser() : onCreateUser()" 
+                class="user-form">
+            <!-- Personal Information Section -->
+            <div class="form-section-group">
+              <h4 class="section-title">
+                <i class="fas fa-user me-2"></i>
+                Personal Information
+              </h4>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="email" class="form-label">
+                    <i class="fas fa-envelope me-1"></i>
+                    Email Address *
+                  </label>
+                  <input 
+                    type="email" 
+                    class="form-control modern-input"
+                    id="email"
+                    formControlName="email"
+                    placeholder="Enter email address"
+                    [class.is-invalid]="(isEditing ? editUserForm : createUserForm).get('email')?.invalid && (isEditing ? editUserForm : createUserForm).get('email')?.touched">
+                  <div class="invalid-feedback" *ngIf="(isEditing ? editUserForm : createUserForm).get('email')?.hasError('required') && (isEditing ? editUserForm : createUserForm).get('email')?.touched">
+                    Email is required
+                  </div>
+                  <div class="invalid-feedback" *ngIf="(isEditing ? editUserForm : createUserForm).get('email')?.hasError('email') && (isEditing ? editUserForm : createUserForm).get('email')?.touched">
+                    Please enter a valid email
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="username" class="form-label">
+                    <i class="fas fa-user me-1"></i>
+                    Username *
+                  </label>
+                  <input 
+                    type="text" 
+                    class="form-control modern-input"
+                    id="username"
+                    formControlName="username"
+                    placeholder="Enter username"
+                    [class.is-invalid]="(isEditing ? editUserForm : createUserForm).get('username')?.invalid && (isEditing ? editUserForm : createUserForm).get('username')?.touched">
+                  <div class="invalid-feedback" *ngIf="(isEditing ? editUserForm : createUserForm).get('username')?.hasError('required') && (isEditing ? editUserForm : createUserForm).get('username')?.touched">
+                    Username is required
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="firstName" class="form-label">
+                    <i class="fas fa-user me-1"></i>
+                    First Name *
+                  </label>
+                  <input 
+                    type="text" 
+                    class="form-control modern-input"
+                    id="firstName"
+                    formControlName="firstName"
+                    placeholder="Enter first name"
+                    [class.is-invalid]="(isEditing ? editUserForm : createUserForm).get('firstName')?.invalid && (isEditing ? editUserForm : createUserForm).get('firstName')?.touched">
+                  <div class="invalid-feedback" *ngIf="(isEditing ? editUserForm : createUserForm).get('firstName')?.hasError('required') && (isEditing ? editUserForm : createUserForm).get('firstName')?.touched">
+                    First name is required
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="lastName" class="form-label">
+                    <i class="fas fa-user me-1"></i>
+                    Last Name *
+                  </label>
+                  <input 
+                    type="text" 
+                    class="form-control modern-input"
+                    id="lastName"
+                    formControlName="lastName"
+                    placeholder="Enter last name"
+                    [class.is-invalid]="(isEditing ? editUserForm : createUserForm).get('lastName')?.invalid && (isEditing ? editUserForm : createUserForm).get('lastName')?.touched">
+                  <div class="invalid-feedback" *ngIf="(isEditing ? editUserForm : createUserForm).get('lastName')?.hasError('required') && (isEditing ? editUserForm : createUserForm).get('lastName')?.touched">
+                    Last name is required
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="displayName" class="form-label">
+                    <i class="fas fa-id-card me-1"></i>
+                    Display Name
+                  </label>
+                  <input 
+                    type="text" 
+                    class="form-control modern-input"
+                    id="displayName"
+                    formControlName="displayName"
+                    placeholder="Enter display name (optional)">
+                </div>
+
+                <div class="form-group">
+                  <label for="organizationId" class="form-label">
+                    <i class="fas fa-building me-1"></i>
+                    Organization ID
+                  </label>
+                  <input 
+                    type="number" 
+                    class="form-control modern-input"
+                    id="organizationId"
+                    formControlName="organizationId"
+                    placeholder="Enter organization ID (optional)">
+                </div>
+              </div>
+            </div>
+
+            <!-- Security & Access Section -->
+            <div class="form-section-group">
+              <h4 class="section-title">
+                <i class="fas fa-shield-alt me-2"></i>
+                Security & Access
+              </h4>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="password" class="form-label">
+                    <i class="fas fa-lock me-1"></i>
+                    Password {{ isEditing ? '(Leave blank to keep current)' : '*' }}
+                  </label>
+                  <div class="password-input-group">
+                    <input 
+                      [type]="isEditing ? (hideEditPassword ? 'password' : 'text') : (hidePassword ? 'password' : 'text')"
+                      class="form-control modern-input"
+                      id="password"
+                      formControlName="password"
+                      [placeholder]="isEditing ? 'Enter new password (optional)' : 'Enter password'"
+                      [class.is-invalid]="(isEditing ? editUserForm : createUserForm).get('password')?.invalid && (isEditing ? editUserForm : createUserForm).get('password')?.touched">
+                    <button 
+                      class="btn btn-outline-secondary password-toggle" 
+                      type="button" 
+                      (click)="isEditing ? (hideEditPassword = !hideEditPassword) : (hidePassword = !hidePassword)">
+                      <i class="fas" [class.fa-eye]="isEditing ? hideEditPassword : hidePassword" [class.fa-eye-slash]="isEditing ? !hideEditPassword : !hidePassword"></i>
+                    </button>
+                  </div>
+                  <div class="invalid-feedback" *ngIf="!isEditing && (createUserForm.get('password')?.hasError('required') && createUserForm.get('password')?.touched)">
+                    Password is required
+                  </div>
+                  <div class="invalid-feedback" *ngIf="(isEditing ? editUserForm : createUserForm).get('password')?.hasError('minlength') && (isEditing ? editUserForm : createUserForm).get('password')?.touched">
+                    Password must be at least 6 characters
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="roleName" class="form-label">
+                    <i class="fas fa-user-tag me-1"></i>
+                    Role *
+                  </label>
+                  <select 
+                    class="form-select modern-select"
+                    id="roleName"
+                    formControlName="roleName"
+                    [class.is-invalid]="(isEditing ? editUserForm : createUserForm).get('roleName')?.invalid && (isEditing ? editUserForm : createUserForm).get('roleName')?.touched">
+                    <option value="">Select a role</option>
+                    <option *ngFor="let role of availableRoles" [value]="role.name">
+                      {{ role.name | titlecase }} - {{ role.description }}
+                    </option>
+                  </select>
+                  <div class="invalid-feedback" *ngIf="(isEditing ? editUserForm : createUserForm).get('roleName')?.hasError('required') && (isEditing ? editUserForm : createUserForm).get('roleName')?.touched">
+                    Role is required
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <div class="form-check modern-checkbox">
+                    <input 
+                      class="form-check-input" 
+                      type="checkbox" 
+                      id="isActive"
+                      formControlName="isActive">
+                    <label class="form-check-label" for="isActive">
+                      <i class="fas fa-check-circle me-1"></i>
+                      Active User
+                    </label>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <div class="form-check modern-checkbox">
+                    <input 
+                      class="form-check-input" 
+                      type="checkbox" 
+                      id="isVerified"
+                      formControlName="isVerified">
+                    <label class="form-check-label" for="isVerified">
+                      <i class="fas fa-envelope-check me-1"></i>
+                      Email Verified
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="form-actions">
+              <button 
+                type="button" 
+                class="btn btn-outline-secondary" 
+                (click)="isEditing ? cancelEdit() : resetForm()">
+                <i class="fas fa-undo me-2"></i>
+                {{ isEditing ? 'Cancel' : 'Reset Form' }}
+              </button>
+              <button 
+                type="submit" 
+                class="btn btn-primary btn-create"
+                [disabled]="(isEditing ? editUserForm : createUserForm).invalid || isCreating">
+                <span *ngIf="isCreating" class="spinner-border spinner-border-sm me-2" role="status"></span>
+                <i *ngIf="!isCreating" class="fas" [class.fa-user-plus]="!isEditing" [class.fa-save]="isEditing"></i>
+                {{ isCreating ? (isEditing ? 'Updating User...' : 'Creating User...') : (isEditing ? 'Update User' : 'Create User') }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Users List -->
+    <div class="users-section">
+      <div class="users-card">
+        <div class="users-header">
+          <div class="users-title">
+            <h3>Users List</h3>
+            <p>Manage existing users and their permissions</p>
+          </div>
+          <div class="users-actions">
+            <div class="search-box">
+              <i class="fas fa-search"></i>
+              <input 
+                type="text" 
+                class="form-control" 
+                placeholder="Search users..."
+                [(ngModel)]="searchTerm"
+                (input)="onSearchChange()">
+            </div>
+          </div>
+        </div>
+
+        <div class="users-body">
+          <div *ngIf="paginatedUsers.length === 0" class="no-users">
+            <i class="fas fa-users fa-3x"></i>
+            <h4>No users found</h4>
+            <p>{{ searchTerm ? 'Try adjusting your search criteria' : 'Get started by creating your first user' }}</p>
+          </div>
+
+          <div *ngIf="paginatedUsers.length > 0" class="users-table">
+            <div class="table-responsive">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Last Login</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let user of paginatedUsers" class="user-row">
+                    <td>
+                      <div class="user-info">
+                        <div class="user-avatar">
+                          <i class="fas fa-user"></i>
+                        </div>
+                        <div class="user-details">
+                          <div class="user-name">{{ user.firstName }} {{ user.lastName }}</div>
+                          <div class="user-email">{{ user.email }}</div>
+                          <div class="user-username">@{{ user.username }}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="role-badge">{{ user.roleName | titlecase }}</span>
+                    </td>
+                    <td>
+                      <div class="status-badges">
+                        <span class="badge" [class.bg-success]="user.isActive" [class.bg-secondary]="!user.isActive">
+                          {{ user.isActive ? 'Active' : 'Inactive' }}
+                        </span>
+                        <span class="badge" [class.bg-info]="user.isVerified" [class.bg-warning]="!user.isVerified">
+                          {{ user.isVerified ? 'Verified' : 'Unverified' }}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="last-login">
+                        {{ user.lastLoginAt ? (user.lastLoginAt | date:'short') : 'Never' }}
+                      </span>
+                    </td>
+                    <td>
+                      <div class="action-buttons">
+                        <button 
+                          class="btn btn-sm btn-outline-primary" 
+                          (click)="editUser(user)"
+                          title="Edit User">
+                          <i class="fas fa-edit"></i>
+                        </button>
+                        <button 
+                          class="btn btn-sm" 
+                          [class.btn-success]="!user.isActive" 
+                          [class.btn-warning]="user.isActive"
+                          (click)="toggleUserStatus(user)"
+                          [title]="user.isActive ? 'Deactivate User' : 'Activate User'">
+                          <i class="fas" [class.fa-check]="!user.isActive" [class.fa-times]="user.isActive"></i>
+                        </button>
+                        <button 
+                          class="btn btn-sm btn-outline-danger" 
+                          (click)="deleteUser(user)"
+                          title="Delete User">
+                          <i class="fas fa-trash"></i>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Pagination -->
+            <div *ngIf="totalPages > 1" class="pagination-section">
+              <nav aria-label="Users pagination">
+                <ul class="pagination">
+                  <li class="page-item" [class.disabled]="currentPage === 1">
+                    <button class="page-link" (click)="onPageChange(currentPage - 1)" [disabled]="currentPage === 1">
+                      <i class="fas fa-chevron-left"></i>
+                    </button>
+                  </li>
+                  <li *ngFor="let page of [].constructor(totalPages); let i = index" 
+                      class="page-item" 
+                      [class.active]="currentPage === i + 1">
+                    <button class="page-link" (click)="onPageChange(i + 1)">
+                      {{ i + 1 }}
+                    </button>
+                  </li>
+                  <li class="page-item" [class.disabled]="currentPage === totalPages">
+                    <button class="page-link" (click)="onPageChange(currentPage + 1)" [disabled]="currentPage === totalPages">
+                      <i class="fas fa-chevron-right"></i>
+                    </button>
+                  </li>
+                </ul>
+              </nav>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Alert Messages -->
+    <div *ngIf="alertMessage" 
+         class="alert alert-dismissible fade show alert-modern" 
+         [class]="'alert-' + alertType" 
+         role="alert">
+      <div class="alert-content">
+        <i class="fas alert-icon" [class]="alertType === 'success' ? 'fa-check-circle' : 'fa-exclamation-triangle'"></i>
+        <span class="alert-message">{{ alertMessage }}</span>
+      </div>
+      <button type="button" class="btn-close" (click)="clearAlert()"></button>
+    </div>
+  </div>
+</div>

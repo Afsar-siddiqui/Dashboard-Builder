@@ -1,28 +1,20 @@
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="#">Dashboard Builder</a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-      <span class="navbar-toggler-icon"></span>
-    </button>
-    <div class="collapse navbar-collapse" id="navbarNav">
-      <div class="navbar-nav me-auto">
-        <a class="nav-link" routerLink="/builder" routerLinkActive="active">
-          <i class="fas fa-tools me-1"></i>Builder
-        </a>
-        <a class="nav-link" routerLink="/viewer" routerLinkActive="active">
-          <i class="fas fa-eye me-1"></i>Viewer
-        </a>
-      </div>
-      <div class="navbar-nav">
-        <button class="btn btn-outline-primary btn-sm me-2" (click)="newDashboard()">
-          <i class="fas fa-plus me-1"></i>New
-        </button>
-        <button class="btn btn-primary btn-sm" (click)="saveDashboard()">
-          <i class="fas fa-save me-1"></i>Save
-        </button>
-      </div>
+<!-- Loading Screen -->
+<div *ngIf="!isInitialized" class="loading-screen">
+  <div class="loading-content">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
     </div>
+    <h4 class="mt-3">Initializing Dashboard Builder...</h4>
+    <p class="text-muted">Checking authentication status</p>
   </div>
-</nav>
+</div>
 
-<router-outlet></router-outlet>
+<!-- Main Application with Enterprise Layout (only for authenticated routes) -->
+<div *ngIf="isInitialized && showMainLayout">
+  <app-main-layout></app-main-layout>
+</div>
+
+<!-- Auth Pages (login, register) without layout -->
+<div *ngIf="isInitialized && !showMainLayout">
+  <router-outlet></router-outlet>
+</div>

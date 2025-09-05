@@ -60,18 +60,35 @@ async function query(sql, params = []) {
     const pool = await getConnection();
     const request = pool.request();
     
-    // Add parameters
-    params.forEach((param, index) => {
-      request.input(`param${index + 1}`, param);
-    });
-    
-    // Replace ? with @param1, @param2, etc.
-    const processedSql = sql.replace(/\?/g, (match, index) => {
-      return `@param${index + 1}`;
-    });
-    
-    const result = await request.query(processedSql);
-    return result;
+    // Handle both array and object parameters
+    if (Array.isArray(params)) {
+      // Array parameters - convert to named parameters
+      params.forEach((param, index) => {
+        const paramName = `param${index + 1}`;
+        request.input(paramName, param);
+      });
+      
+      // Replace ? placeholders with @paramN format
+      let processedSql = sql;
+      for (let i = 0; i < params.length; i++) {
+        processedSql = processedSql.replace('?', `@param${i + 1}`);
+      }
+      
+      const result = await request.query(processedSql);
+      return result;
+    } else if (typeof params === 'object' && params !== null) {
+      // Object parameters - use as named parameters directly
+      Object.keys(params).forEach(key => {
+        request.input(key, params[key]);
+      });
+      
+      const result = await request.query(sql);
+      return result;
+    } else {
+      // No parameters
+      const result = await request.query(sql);
+      return result;
+    }
   } catch (error) {
     console.error('❌ Query execution failed:', error);
     throw error;

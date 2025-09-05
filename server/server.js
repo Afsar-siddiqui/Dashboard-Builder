@@ -5,7 +5,7 @@
  * error handling and graceful shutdown.
  */
 
-const { app, initializeDatabaseConnections } = require('./app');
+const { app, initializeDatabaseConnections, initializeAuthentication } = require('./app');
 const appConfig = require('./config/app');
 const connectionManager = require('./database/connectionManager');
 const mssqlConnection = require('./database/mssqlConnection');
@@ -29,6 +29,9 @@ async function initializeServer() {
     // Initialize database connection management system with MS SQL Server
     await initializeDatabaseConnections(mssqlConnection);
     
+    // Initialize authentication system
+    await initializeAuthentication(mssqlConnection);
+    
     console.log('✅ Server initialization completed');
   } catch (error) {
     console.error('❌ Server initialization failed:', error);
@@ -44,10 +47,12 @@ const server = app.listen(appConfig.server.port, appConfig.server.host, async ()
   console.log(`📁 Upload Directory: ${path.join(__dirname, 'uploads')}`);
   console.log(`📊 Database APIs: /api/database/*`);
   console.log(`🔗 Database Connections: /api/database-connections/*`);
+  console.log(`🔐 Authentication APIs: /api/auth/*`);
   console.log(`💚 Health Check: /health`);
   console.log('=====================================');
   console.log('📊 Data Management APIs Ready!');
   console.log('🔗 Database Connection Management Ready!');
+  console.log('🔐 Authentication System Ready!');
   console.log('⏰ Started at:', new Date().toISOString());
   
   // Initialize server components

@@ -16,12 +16,17 @@ const rateLimiter = require('./middleware/rateLimiter');
 
 // Import database connection management
 const DatabaseConnectionService = require('./services/DatabaseConnectionService');
-const DatabaseConnectionController = require('./controllers/databaseConnectionController');
+const DatabaseConnectionController = require('./controllers/DatabaseConnectionController');
 const { router: databaseConnectionRoutes, setController } = require('./routes/databaseConnections');
 
 // Import existing routes
 const databaseRoutes = require('./routes/database');
 const dataManagementRoutes = require('./routes/dataManagement');
+
+// Import authentication system
+const AuthController = require('./controllers/authController');
+const AuthMiddleware = require('./middleware/auth');
+const { router: authRoutes, setAuthController } = require('./routes/auth');
 
 // Create Express app
 const app = express();
@@ -29,6 +34,11 @@ const app = express();
 // Database connection service instance (will be initialized when database is available)
 let databaseConnectionService;
 let databaseConnectionController;
+
+// Authentication system instances (will be initialized when database is available)
+let authController;
+let authMiddleware;
+//let authRoutes;
 
 /**
  * Initialize database connection management system
@@ -51,6 +61,28 @@ async function initializeDatabaseConnections(database) {
     console.log('✅ Database Connection Management System initialized successfully');
   } catch (error) {
     console.error('❌ Failed to initialize Database Connection Management System:', error);
+  }
+}
+
+/**
+ * Initialize authentication system
+ * @param {Object} database - Database instance
+ */
+async function initializeAuthentication(database) {
+  try {
+    // Get the actual connection pool from the database instance
+    const pool = await database.getConnection();
+    
+    // Create authentication controller and middleware with the pool
+    authController = new AuthController(pool);
+    authMiddleware = new AuthMiddleware(pool);
+    
+    // Set the controller and middleware in the auth routes
+    setAuthController(authController, authMiddleware);
+    
+    console.log('✅ Authentication System initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Authentication System:', error);
   }
 }
 
@@ -105,6 +137,7 @@ app.get('/health', (req, res) => {
     version: '1.0.0',
     services: {
       databaseConnections: !!databaseConnectionService,
+      authentication: !!authController,
       dataManagement: true,
       database: true
     }
@@ -114,6 +147,7 @@ app.get('/health', (req, res) => {
 // API routes
 app.use('/api/datasource', databaseRoutes);
 app.use('/api/data-management', dataManagementRoutes);
+app.use('/api/auth', authRoutes);
 
 // Database Connection Management API routes
 app.use('/api/database-connections', databaseConnectionRoutes);
@@ -188,8 +222,9 @@ app.use((error, req, res, next) => {
   });
 });
 
-// Export both the app and the initialization function
+// Export both the app and the initialization functions
 module.exports = {
   app,
-  initializeDatabaseConnections
+  initializeDatabaseConnections,
+  initializeAuthentication
 };

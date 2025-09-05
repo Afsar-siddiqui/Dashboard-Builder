@@ -60,8 +60,8 @@
 
 /* Widget Palette Sidebar */
 .widget-palette-sidebar {
-  width: 250px;
-  min-width: 250px;
+  width: 150px;
+  min-width: 150px;
   background: white;
   overflow-y: auto;
 }
@@ -76,7 +76,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px;
+  padding: 0px;
   border: 1px solid #dee2e6;
   border-radius: 8px;
   background: white;
@@ -92,6 +92,7 @@
   top: 4px;
   right: 4px;
   cursor: grab;
+  font-size: 12px;
   opacity: 0.6;
   transition: opacity 0.2s ease;
 }
@@ -129,8 +130,8 @@
 }
 
 .widget-icon {
-  font-size: 24px;
-  margin-bottom: 4px;
+  font-size: 20px;
+  margin-bottom: 0px;
 }
 
 .widget-label {
@@ -421,8 +422,8 @@ gridster-item .widget-content {
 /* Add Button Styling */
 .btn-outline-primary.btn-sm,
 .btn-outline-success.btn-sm {
-  padding: 8px 12px;
-  font-size: 12px;
+  padding: 5px 12px;
+  font-size: 11px;
   border-radius: 4px;
   transition: all 0.2s ease;
 }
@@ -431,6 +432,10 @@ gridster-item .widget-content {
 .btn-outline-success.btn-sm:hover {
   transform: translateY(-1px);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.input-group .input-group-text, .input-group .form-control {
+  padding: 5px 12px;
 }
 
 /* Alert Styling */
@@ -801,8 +806,8 @@ gridster-item .widget-content {
 
 /* Enhanced Button Styling */
 .btn-sm {
-  font-size: 12px;
-  padding: 6px 12px;
+  font-size: 11px;
+  padding: 5px 12px;
   border-radius: 4px;
 }
 
@@ -1259,7 +1264,7 @@ gridster-item .widget-content {
 /* Enhanced Button Styling */
 .btn-sm {
   font-size: 11px;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-radius: 4px;
   font-weight: 500;
 }

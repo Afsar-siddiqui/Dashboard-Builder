@@ -3,6 +3,28 @@
  * 
  * This middleware validates database queries to prevent
  * dangerous operations and ensure security.
+ * 
+ * SECURITY RESTRICTIONS:
+ * =====================
+ * 
+ * 1. SELECT-ONLY POLICY:
+ *    - Only SELECT queries are allowed for dashboard data visualization
+ *    - All modification queries (INSERT, UPDATE, DELETE, DROP, etc.) are blocked
+ *    - Prevents data corruption and unauthorized modifications
+ * 
+ * 2. INJECTION PREVENTION:
+ *    - Blocks UNION-based injection attempts
+ *    - Prevents stored procedure execution (EXEC, xp_, sp_)
+ *    - Detects comment-based bypass attempts
+ *    - Blocks semicolon-based statement chaining
+ * 
+ * 3. QUERY LENGTH LIMITS:
+ *    - Maximum query length enforced to prevent DoS attacks
+ *    - Multiple statement execution blocked
+ * 
+ * 4. PATTERN DETECTION:
+ *    - Regex-based detection of dangerous SQL patterns
+ *    - Comprehensive coverage of common attack vectors
  */
 
 const appConfig = require('../config/app');
@@ -46,6 +68,19 @@ const validateQuery = (query) => {
   );
 
   if (!startsWithAllowed) {
+    // Check if it's a modification query and provide specific error
+    const modificationKeywords = ['INSERT', 'UPDATE', 'DELETE', 'DROP', 'CREATE', 'ALTER', 'TRUNCATE'];
+    const isModificationQuery = modificationKeywords.some(keyword => 
+      upperQuery.startsWith(keyword)
+    );
+    
+    if (isModificationQuery) {
+      return {
+        isValid: false,
+        error: 'Cannot perform this query. Only SELECT queries are allowed for dashboard data visualization.'
+      };
+    }
+    
     return {
       isValid: false,
       error: `Query must start with one of: ${appConfig.querySecurity.allowedOperations.join(', ')}`
@@ -60,21 +95,33 @@ const validateQuery = (query) => {
     };
   }
 
-  // Check for potential SQL injection patterns
+  // Check for potential SQL injection patterns and bypass attempts
   const suspiciousPatterns = [
     /UNION\s+ALL/i,
     /UNION\s+SELECT/i,
     /EXEC\s*\(/i,
     /EXECUTE\s*\(/i,
     /xp_/i,
-    /sp_/i
+    /sp_/i,
+    // Prevent attempts to bypass SELECT-only restriction
+    /INSERT\s+INTO/i,
+    /UPDATE\s+SET/i,
+    /DELETE\s+FROM/i,
+    /DROP\s+TABLE/i,
+    /CREATE\s+TABLE/i,
+    /ALTER\s+TABLE/i,
+    /TRUNCATE\s+TABLE/i,
+    // Prevent comment-based bypasses
+    /\/\*.*\*\/.*(?:INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|TRUNCATE)/i,
+    // Prevent semicolon-based statement chaining
+    /;\s*(?:INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|TRUNCATE)/i
   ];
 
   for (const pattern of suspiciousPatterns) {
     if (pattern.test(upperQuery)) {
       return {
         isValid: false,
-        error: 'Query contains potentially dangerous patterns'
+        error: 'Query contains potentially dangerous patterns or modification attempts'
       };
     }
   }

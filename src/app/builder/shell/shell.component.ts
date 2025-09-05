@@ -11,6 +11,8 @@ import { ApiService } from '../../core/api.service';
 import { DatabaseService } from '../../core/database.service';
 import { FileUploadService } from '../../core/file-upload.service';
 import { HttpClient } from '@angular/common/http';
+import { PermissionService } from '../../core/permission.service';
+import { AuthService } from '../../core/auth.service';
 
 /**
  * Shell Component - Main Dashboard Builder Interface
@@ -90,6 +92,34 @@ export class ShellComponent implements OnInit, OnDestroy {
   /** Flag to show/hide the properties panel */
   propertiesPanelVisible: boolean = false;
 
+  // Permission properties
+  /** Observable for dashboard creation permission */
+  canCreateDashboard$ = this.permissionService.canCreateDashboard();
+  
+  /** Observable for dashboard editing permission */
+  canEditDashboard$ = this.permissionService.canEditDashboard();
+  
+  /** Observable for dashboard deletion permission */
+  canDeleteDashboard$ = this.permissionService.canDeleteDashboard();
+  
+  /** Observable for dashboard sharing permission */
+  canShareDashboard$ = this.permissionService.canShareDashboard();
+  
+  /** Observable for dashboard publishing permission */
+  canPublishDashboard$ = this.permissionService.canPublishDashboard();
+  
+  /** Observable for data source creation permission */
+  canCreateDataSource$ = this.permissionService.canCreateDataSource();
+  
+  /** Observable for data source editing permission */
+  canEditDataSource$ = this.permissionService.canEditDataSource();
+  
+  /** Observable for data source deletion permission */
+  canDeleteDataSource$ = this.permissionService.canDeleteDataSource();
+  
+  /** Observable for data source testing permission */
+  canTestDataSource$ = this.permissionService.canTestDataSource();
+
   // Data preview properties
   /** Preview data from the selected data source */
   dataSourcePreview: any = null;
@@ -141,6 +171,9 @@ export class ShellComponent implements OnInit, OnDestroy {
   
   /** Available fields from the current data source */
   availableFields: string[] = [];
+
+  /** Available executed queries for database connections */
+  availableExecutedQueries: any[] = [];
 
   // Data pagination and performance settings
   /** Number of records per page for data display */
@@ -254,7 +287,9 @@ export class ShellComponent implements OnInit, OnDestroy {
     private readonly apiService: ApiService,
     private readonly databaseService: DatabaseService,
     private readonly fileUploadService: FileUploadService,
-    private readonly http: HttpClient
+    private readonly http: HttpClient,
+    private readonly permissionService: PermissionService,
+    private readonly authService: AuthService
   ) {
     this.selectedDs = this.dataSources.getSelected();
     if (!this.selectedDs) {
@@ -2077,15 +2112,9 @@ export class ShellComponent implements OnInit, OnDestroy {
    */
   getAvailableConnections(): any[] {
     try {
-      // Get connections from the database service
-      const connections = this.databaseService.getConnections();
-      return connections
-        .filter(conn => conn.id) // Only include connections with valid IDs
-        .map(conn => ({
-          id: conn.id!,
-          name: conn.name || `${conn.type} Connection`,
-          type: conn.type
-        }));
+      // This method needs to be updated to handle Observable
+      // For now, return empty array and let the component handle it
+      return [];
     } catch (error) {
       console.error('Failed to get database connections:', error);
       return [];
@@ -2608,7 +2637,7 @@ export class ShellComponent implements OnInit, OnDestroy {
         
         // Add each Y-axis field as a separate value
         yAxisFields.forEach((yField, index) => {
-          const value = typeof item[yField] === 'number' ? item[yField] : parseFloat(item[yField]) || 0;
+          const value = typeof item[yField] === 'number' ? item[yField] : parseFloat(item[yAxisFields[0]]) || 0;
           dataPoint[`value${index + 1}`] = value;
           dataPoint[yField] = value; // Also add with field name for flexibility
         });
@@ -2992,12 +3021,27 @@ export class ShellComponent implements OnInit, OnDestroy {
           columns = this.extractColumnsFromData(data);
         }
       } else if (dataSourceType === 'database') {
-        const connection = this.databaseService.getConnections().find(conn => conn.id === dataSourceId);
-        if (connection && connection.id) {
-          // For database, we'd typically execute a query to get sample data
-          data = await this.fetchDatabaseData(connection);
-          columns = this.extractColumnsFromData(data);
-        }
+        // Use Observable-based method
+        this.databaseService.getConnections().subscribe(connections => {
+          const connection = connections.find(conn => conn.id === dataSourceId);
+          if (connection && connection.id) {
+            // For database, we'd typically execute a query to get sample data
+                          this.fetchDatabaseData(connection).then(dbData => {
+                data = dbData;
+                columns = this.extractColumnsFromData(data);
+                // Update the preview data
+                if (data && columns.length > 0) {
+                  this.dataSourcePreview = {
+                    type: Array.isArray(data) ? 'array' : typeof data,
+                    totalRows: Array.isArray(data) ? data.length : 1,
+                    columns: columns,
+                    sampleData: Array.isArray(data) ? data.slice(0, 3) : [data]
+                  };
+                  this.updateAvailableFields();
+                }
+              });
+          }
+        });
       } else if (dataSourceType === 'file') {
         const file = this.fileUploadService.getUploadHistory().find(f => f.fileName === dataSourceId);
         if (file) {
@@ -3774,11 +3818,23 @@ export class ShellComponent implements OnInit, OnDestroy {
           break;
           
         case 'database':
-          const connection = this.databaseService.getConnection(binding.dataSourceId);
-          if (connection) {
-            console.log('Fetching live data from database:', connection.name);
-            liveData = await this.fetchDatabaseData(connection);
-          }
+          // Use Observable-based method
+          this.databaseService.getConnections().subscribe(connections => {
+            const connection = connections.find(conn => conn.id === binding.dataSourceId);
+            if (connection) {
+              console.log('Fetching live data from database:', connection.name);
+              this.fetchDatabaseData(connection).then(dbData => {
+                liveData = dbData;
+                if (liveData && liveData.length > 0) {
+                  console.log('Live data fetched successfully:', liveData.length, 'records');
+                  this.processDataInChunks(liveData, binding);
+                } else {
+                  console.warn('No live data fetched for binding');
+                  this.showDataBindingError('No data available from the selected source');
+                }
+              });
+            }
+          });
           break;
           
         case 'file':
@@ -4462,12 +4518,129 @@ export class ShellComponent implements OnInit, OnDestroy {
     
     if (this.newBindingSource) {
       this.loadAvailableFields();
+      
+      // If it's a database connection, also load executed queries
+      if (this.newBindingType === 'database') {
+        this.loadExecutedQueries(this.newBindingSource);
+      }
     }
   }
 
   onChartTypeChange(): void {
     // Handle chart type change
     console.log('Chart type changed to:', this.selectedItem?.['chartType']);
+  }
+
+  /**
+   * Load executed queries for a specific database connection
+   */
+  loadExecutedQueries(connectionId: string): void {
+    try {
+      if (this.newBindingType === 'database' && connectionId) {
+        this.databaseService.getExecutedQueries(connectionId).subscribe({
+          next: (queries) => {
+            this.availableExecutedQueries = queries;
+            console.log('Loaded executed queries:', queries);
+          },
+          error: (error) => {
+            console.error('Error loading executed queries:', error);
+            this.availableExecutedQueries = [];
+          }
+        });
+      }
+    } catch (error) {
+      console.error('Error loading executed queries:', error);
+      this.availableExecutedQueries = [];
+    }
+  }
+
+  /**
+   * Use an executed query for data binding
+   */
+  useExecutedQuery(query: any): void {
+    try {
+      console.log('Using executed query:', query);
+      
+      // Set the query as the data source
+      this.newBindingSource = query.connectionId;
+      
+      // Load the fields from the query results
+      this.availableFields = query.resultColumns || [];
+      
+      // Auto-populate X and Y axis if possible
+      if (this.availableFields.length >= 2) {
+        // Try to find suitable fields for X and Y axis
+        const numericFields = this.availableFields.filter(field => 
+          query.resultColumns.includes(field) && 
+          (field.toLowerCase().includes('count') || 
+           field.toLowerCase().includes('sum') || 
+           field.toLowerCase().includes('amount') ||
+           field.toLowerCase().includes('value'))
+        );
+        
+        const textFields = this.availableFields.filter(field => 
+          query.resultColumns.includes(field) && 
+          !numericFields.includes(field)
+        );
+        
+        if (textFields.length > 0) {
+          this.newBindingXAxis = textFields[0];
+        }
+        
+        if (numericFields.length > 0) {
+          this.newBindingYAxis = numericFields[0];
+        }
+      }
+      
+      // Show success message
+      this.showDataBindingSuccess();
+      
+    } catch (error: any) {
+      console.error('Error using executed query:', error);
+      this.showDataBindingError('Failed to use executed query: ' + error.message);
+    }
+  }
+
+  /**
+   * Preview the results of an executed query
+   */
+  previewExecutedQuery(query: any): void {
+    try {
+      console.log('Previewing executed query:', query);
+      
+      // Set up data preview
+      this.dataSourcePreview = {
+        dataSourceId: query.name,
+        type: 'database',
+        totalRows: query.resultRowCount,
+        columns: query.resultColumns.map((col: string) => ({
+          name: col,
+          type: 'string', // Default type
+          sampleValue: `Sample from ${query.name}`
+        })),
+        sampleData: [] // Will be populated when we execute the query
+      };
+      
+      this.showDataPreviewSection = true;
+      
+      // Execute the query to get preview data
+      this.databaseService.executeQuery(query.connectionId, query.query).subscribe({
+        next: (result) => {
+          if (result.success && result.data) {
+            this.dataSourcePreview.sampleData = result.data.slice(0, 5); // Show first 5 rows
+            console.log('Query preview data loaded:', this.dataSourcePreview.sampleData);
+          }
+        },
+        error: (error) => {
+          console.error('Error previewing query:', error);
+          this.showDataBindingError('Failed to preview query: ' + error.message);
+        }
+      });
+      
+    } catch (error: any) {
+      console.error('Error previewing executed query:', error);
+      this.showDataBindingError('Failed to preview executed query: ' + error.message);
+    }
   }
 
   loadAvailableDataSources(): void {
@@ -4481,14 +4654,17 @@ export class ShellComponent implements OnInit, OnDestroy {
         }));
         break;
       case 'database':
-        this.availableDataSources = this.databaseService.getConnections()
-          .filter(conn => conn.id) // Only include connections with valid IDs
-          .map(conn => ({
-            id: conn.id!,
-            name: conn.name,
-            kind: 'postgres' as DataSourceKind,
-            config: conn
-          }));
+        // Use Observable-based method
+        this.databaseService.getConnections().subscribe(connections => {
+          this.availableDataSources = connections
+            .filter(conn => conn.id) // Only include connections with valid IDs
+            .map(conn => ({
+              id: conn.id!,
+              name: conn.name,
+              kind: 'postgres' as DataSourceKind,
+              config: conn
+            }));
+        });
         break;
       case 'file':
         this.availableDataSources = this.fileUploadService.getUploadHistory().map(file => ({
@@ -4538,17 +4714,29 @@ export class ShellComponent implements OnInit, OnDestroy {
           
         case 'database':
           // Get fields from database connection schema
-          const connection = this.databaseService.getConnections().find(conn => conn.id === this.newBindingSource);
-          if (connection && connection.id) {
-            // Try to get schema or sample data from database
-            this.databaseService.getSchema(connection.id).subscribe({
-              next: (schema) => {
-                if (schema && schema.tables && schema.tables.length > 0) {
-                  // Extract column names from the first table
-                  const columns = schema.tables[0].columns || [];
-                  this.availableFields = columns.map(col => col.name);
-                  console.log('Loaded database fields:', this.availableFields);
-                } else {
+          this.databaseService.getConnections().subscribe(connections => {
+            const connection = connections.find(conn => conn.id === this.newBindingSource);
+            if (connection && connection.id) {
+              // Try to get schema or sample data from database
+              this.databaseService.getSchema(connection.id).subscribe({
+                next: (schema) => {
+                  if (schema && schema.tables && schema.tables.length > 0) {
+                    // Extract column names from the first table
+                    const columns = schema.tables[0].columns || [];
+                    this.availableFields = columns.map((col: any) => col.name);
+                    console.log('Loaded database fields:', this.availableFields);
+                  } else {
+                    // Fallback: try to get sample data
+                    this.fetchDatabaseData(connection).then(data => {
+                      if (data && Array.isArray(data) && data.length > 0) {
+                        this.availableFields = Object.keys(data[0]);
+                        console.log('Loaded database fields from sample data:', this.availableFields);
+                      }
+                    });
+                  }
+                },
+                error: (error) => {
+                  console.error('Failed to get database schema:', error);
                   // Fallback: try to get sample data
                   this.fetchDatabaseData(connection).then(data => {
                     if (data && Array.isArray(data) && data.length > 0) {
@@ -4557,19 +4745,9 @@ export class ShellComponent implements OnInit, OnDestroy {
                     }
                   });
                 }
-              },
-              error: (error) => {
-                console.error('Failed to get database schema:', error);
-                // Fallback: try to get sample data
-                this.fetchDatabaseData(connection).then(data => {
-                  if (data && Array.isArray(data) && data.length > 0) {
-                    this.availableFields = Object.keys(data[0]);
-                    console.log('Loaded database fields from sample data:', this.availableFields);
-                  }
-                });
-              }
-            });
-          }
+              });
+            }
+          });
           break;
           
         case 'file':

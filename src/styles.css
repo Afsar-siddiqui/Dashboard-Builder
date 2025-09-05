@@ -1,4 +1,6 @@
 /* You can add global styles to this file, and also import other style files */
+/* Import Authentication Styles */
+@import './styles/auth.css';
 
 /* Default CSS Variables for Theme System */
 :root {
@@ -79,4 +81,8 @@
 .fab {
   font-family: 'Font Awesome 5 Brands';
   font-weight: 400;
+}
+
+.fs-9{
+  font-size: 0.75rem;
 }
