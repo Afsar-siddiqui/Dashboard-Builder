@@ -227,17 +227,28 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   }
 
   private loadUserRole(): void {
-    this.authService.getUserRole().subscribe({
-      next: (response) => {
-        if (response.success && response.data) {
-          this.userRole = response.data.role;
-          this.userPermissions = response.data.permissions || [];
+    // First try to get from cache
+    const cachedRole = this.authService.getCurrentRole();
+    const cachedPermissions = this.authService.getCurrentPermissions();
+    
+    if (cachedRole) {
+      this.userRole = cachedRole;
+      this.userPermissions = cachedPermissions;
+      console.log('Using cached role data in main layout');
+    } else {
+      // If no cache, fetch from server
+      this.authService.getUserRole().subscribe({
+        next: (response) => {
+          if (response.success && response.data) {
+            this.userRole = response.data.role;
+            this.userPermissions = response.data.permissions || [];
+          }
+        },
+        error: (error) => {
+          console.error('Error loading user role:', error);
         }
-      },
-      error: (error) => {
-        console.error('Error loading user role:', error);
-      }
-    });
+      });
+    }
   }
 
   // Layout methods

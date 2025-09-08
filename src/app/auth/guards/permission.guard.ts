@@ -37,7 +37,17 @@ export class PermissionGuard implements CanActivate {
           return of(false);
         }
 
-        // Get role and permissions from server (secure)
+        // First try to get from cache
+        const cachedRole = this.authService.getCurrentRole();
+        const cachedPermissions = this.authService.getCurrentPermissions();
+        
+        if (cachedRole && cachedPermissions.length > 0) {
+          console.log('PermissionGuard - Using cached role data:', cachedRole);
+          const hasPermissions = this.checkPermissions(cachedRole, cachedPermissions, requiredPermissions, requireAll);
+          return of(hasPermissions);
+        }
+        
+        // If no cache, get role and permissions from server (secure)
         return this.authService.getUserRole().pipe(
           map(roleResponse => {
             if (!roleResponse.success) {
@@ -55,24 +65,7 @@ export class PermissionGuard implements CanActivate {
             console.log('PermissionGuard - User permissions from server:', userPermissions);
             console.log('PermissionGuard - Required permissions:', requiredPermissions);
 
-            if (requiredPermissions && requiredPermissions.length > 0) {
-              const hasPermissions = this.checkPermissionsFromServer(userRole, userPermissions, requiredPermissions, requireAll);
-              console.log('PermissionGuard - Has permissions:', hasPermissions);
-              console.log('PermissionGuard - Checking permissions for route:', state.url);
-              
-              if (!hasPermissions) {
-                console.log('PermissionGuard - Insufficient permissions for route:', state.url);
-                console.log('PermissionGuard - User role:', userRole);
-                console.log('PermissionGuard - User permissions:', userPermissions);
-                console.log('PermissionGuard - Required permissions:', requiredPermissions);
-                this.router.navigate(['/auth/profile'], { 
-                  queryParams: { error: 'insufficient_permissions' } 
-                });
-                return false;
-              }
-            }
-
-            return true;
+            return this.checkPermissions(userRole, userPermissions, requiredPermissions, requireAll);
           }),
           catchError(error => {
             console.error('Permission guard error:', error);
@@ -86,27 +79,7 @@ export class PermissionGuard implements CanActivate {
     );
   }
 
-  private checkPermissions(userRole: string, requiredPermissions: string[], requireAll: boolean): boolean {
-    const rolePermissions = this.getRolePermissions(userRole);
-    
-    if (requireAll) {
-      return requiredPermissions.every(permission => rolePermissions.includes(permission));
-    } else {
-      return requiredPermissions.some(permission => rolePermissions.includes(permission));
-    }
-  }
 
-  /**
-   * Check permissions using server-side role and permissions data (secure)
-   */
-  private checkPermissionsFromServer(userRole: string, userPermissions: string[], requiredPermissions: string[], requireAll: boolean): boolean {
-    // Use actual permissions from server instead of hardcoded role permissions
-    if (requireAll) {
-      return requiredPermissions.every(permission => userPermissions.includes(permission));
-    } else {
-      return requiredPermissions.some(permission => userPermissions.includes(permission));
-    }
-  }
 
   private getRolePermissions(userRole: string): string[] {
     const rolePermissions = {
@@ -141,5 +114,41 @@ export class PermissionGuard implements CanActivate {
     };
 
     return rolePermissions[userRole as keyof typeof rolePermissions] || [];
+  }
+
+  /**
+   * Check permissions helper method
+   */
+  private checkPermissions(userRole: string, userPermissions: string[], requiredPermissions: string[], requireAll: boolean): boolean {
+    console.log('PermissionGuard - Checking permissions:', {
+      userRole,
+      userPermissions,
+      requiredPermissions,
+      requireAll
+    });
+
+    if (!requiredPermissions || requiredPermissions.length === 0) {
+      console.log('PermissionGuard - No permissions required, access granted');
+      return true;
+    }
+
+    // Check if user has required permissions
+    const hasRequiredPermissions = requireAll 
+      ? requiredPermissions.every(permission => userPermissions.includes(permission))
+      : requiredPermissions.some(permission => userPermissions.includes(permission));
+
+    console.log('PermissionGuard - Permission check result:', hasRequiredPermissions);
+    
+    if (!hasRequiredPermissions) {
+      console.log('PermissionGuard - Insufficient permissions for route');
+      console.log('PermissionGuard - User role:', userRole);
+      console.log('PermissionGuard - User permissions:', userPermissions);
+      console.log('PermissionGuard - Required permissions:', requiredPermissions);
+      this.router.navigate(['/auth/profile'], { 
+        queryParams: { error: 'insufficient_permissions' } 
+      });
+    }
+    
+    return hasRequiredPermissions;
   }
 }

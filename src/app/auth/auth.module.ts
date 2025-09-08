@@ -12,7 +12,6 @@ import { RouterModule } from '@angular/router';
 // Components
 import { LoginComponent } from './components/login/login.component';
 import { RegisterComponent } from './components/register/register.component';
-import { ProfileComponent } from './components/profile/profile.component';
 import { AuthLayoutComponent } from './components/auth-layout/auth-layout.component';
 import { ChangePasswordComponent } from './components/change-password/change-password.component';
 import { SessionsComponent } from './components/sessions/sessions.component';
@@ -28,16 +27,13 @@ import { PermissionGuard } from './guards/permission.guard';
 
 // Routes
 import { authRoutes } from './auth.routes';
-import { UserManagementComponent } from './components/user-management/user-management.component';
 
 @NgModule({
   declarations: [
     LoginComponent,
     RegisterComponent,
-    ProfileComponent,
     ChangePasswordComponent,
     SessionsComponent,
-    UserManagementComponent,
     AuthLayoutComponent
   ],
   imports: [

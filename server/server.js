@@ -5,7 +5,7 @@
  * error handling and graceful shutdown.
  */
 
-const { app, initializeDatabaseConnections, initializeAuthentication } = require('./app');
+const { app, initializeDatabaseConnections, initializeAuthentication, initializeDashboardSystem } = require('./app');
 const appConfig = require('./config/app');
 const connectionManager = require('./database/connectionManager');
 const mssqlConnection = require('./database/mssqlConnection');
@@ -31,6 +31,9 @@ async function initializeServer() {
     
     // Initialize authentication system
     await initializeAuthentication(mssqlConnection);
+    
+    // Initialize dashboard system
+    await initializeDashboardSystem(mssqlConnection);
     
     console.log('✅ Server initialization completed');
   } catch (error) {

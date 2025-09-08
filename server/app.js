@@ -28,6 +28,10 @@ const AuthController = require('./controllers/authController');
 const AuthMiddleware = require('./middleware/auth');
 const { router: authRoutes, setAuthController } = require('./routes/auth');
 
+// Import dashboard system
+const DashboardController = require('./controllers/dashboardController');
+const { router: dashboardRoutes, setDashboardController } = require('./routes/dashboard');
+
 // Create Express app
 const app = express();
 
@@ -39,6 +43,9 @@ let databaseConnectionController;
 let authController;
 let authMiddleware;
 //let authRoutes;
+
+// Dashboard system instances (will be initialized when database is available)
+let dashboardController;
 
 /**
  * Initialize database connection management system
@@ -78,11 +85,33 @@ async function initializeAuthentication(database) {
     authMiddleware = new AuthMiddleware(pool);
     
     // Set the controller and middleware in the auth routes
-    setAuthController(authController, authMiddleware);
+    setAuthController(authController, authMiddleware, pool);
     
     console.log('✅ Authentication System initialized successfully');
   } catch (error) {
     console.error('❌ Failed to initialize Authentication System:', error);
+  }
+}
+
+/**
+ * Initialize dashboard system
+ * @param {Object} database - Database instance
+ */
+async function initializeDashboardSystem(database) {
+  try {
+    // Get the actual connection pool from the database instance
+    const pool = await database.getConnection();
+    
+    // Create dashboard controller with the pool
+    dashboardController = new DashboardController();
+    dashboardController.setDatabasePool(pool);
+    
+    // Set the controller in the dashboard routes
+    setDashboardController(dashboardController, authMiddleware, null); // tenantMiddleware can be null for now
+    
+    console.log('✅ Dashboard System initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Dashboard System:', error);
   }
 }
 
@@ -148,6 +177,7 @@ app.get('/health', (req, res) => {
 app.use('/api/datasource', databaseRoutes);
 app.use('/api/data-management', dataManagementRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/dashboards', dashboardRoutes);
 
 // Database Connection Management API routes
 app.use('/api/database-connections', databaseConnectionRoutes);
@@ -226,5 +256,6 @@ app.use((error, req, res, next) => {
 module.exports = {
   app,
   initializeDatabaseConnections,
-  initializeAuthentication
+  initializeAuthentication,
+  initializeDashboardSystem
 };

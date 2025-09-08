@@ -9,7 +9,7 @@ const appConfig = {
   // Server Configuration
   server: {
     port: process.env.PORT || 3000,
-    host: "0.0.0.0",//process.env.HOST || 'localhost',
+    host: process.env.HOST || 'localhost', //"0.0.0.0",
     environment: process.env.NODE_ENV || 'development'
   },
 

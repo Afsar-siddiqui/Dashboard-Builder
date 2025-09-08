@@ -18,12 +18,16 @@
             [class.has-children]="item.children">
             <i [class]="item.icon"></i>
             <span class="nav-text" *ngIf="!collapsed">{{ item.label }}</span>
-            <i class="fas fa-chevron-down nav-arrow" *ngIf="item.children && !collapsed"></i>
+            <i class="fas fa-chevron-down nav-arrow" 
+               *ngIf="item.children && !collapsed"
+               [class.rotated]="isSubmenuExpanded(item.id)"></i>
             <span class="nav-badge" *ngIf="item.badge && !collapsed" [class]="item.badgeClass">{{ item.badge }}</span>
           </a>
           
           <!-- Submenu -->
-          <ul class="submenu" *ngIf="item.children && !collapsed">
+          <ul class="submenu" 
+              [class.show]="isSubmenuExpanded(item.id)"
+              *ngIf="item.children && !collapsed">
             <li *ngFor="let child of item.children" class="submenu-item">
               <ng-container *ngIf="hasPermission(child.permissions || [])">
                 <a 

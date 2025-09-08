@@ -5,14 +5,10 @@
  */
 
 import { Routes } from '@angular/router';
-import { AuthGuard } from './guards/auth.guard';
 import { GuestGuard } from './guards/guest.guard';
-import { PermissionGuard } from './guards/permission.guard';
 import { AuthLayoutComponent } from './components/auth-layout/auth-layout.component';
-import { ProfileComponent } from './components/profile/profile.component';
 import { LoginComponent } from './components/login/login.component';
 import { RegisterComponent } from './components/register/register.component';
-import { UserManagementComponent } from './components/user-management/user-management.component';
 
 export const authRoutes: Routes = [
   {
@@ -41,18 +37,4 @@ export const authRoutes: Routes = [
       }
     ]
   },
-  {
-    path: 'profile',
-    component: ProfileComponent,
-    canActivate: [AuthGuard]
-  },
-  {
-    path: 'user-management',
-    component: UserManagementComponent,
-    /* canActivate: [AuthGuard, PermissionGuard],
-    data: {
-      permissions: ['user.create', 'user.manage_roles', 'system.admin'],
-      requireAll: false
-    } */
-  }
 ];

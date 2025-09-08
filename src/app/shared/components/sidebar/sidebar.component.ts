@@ -30,6 +30,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
   currentUser: any = null;
   userRole = '';
   userPermissions: string[] = [];
+  expandedMenus: Set<string> = new Set();
   
   menuItems: MenuItem[] = [
     {
@@ -127,6 +128,13 @@ export class SidebarComponent implements OnInit, OnDestroy {
       permissions: ['analytics.read']
     },
     {
+      id: 'profile',
+      label: 'Profile',
+      icon: 'fas fa-user',
+      route: '/admin/profile',
+      permissions: ['user.read']
+    },
+    {
       id: 'administration',
       label: 'Administration',
       icon: 'fas fa-cogs',
@@ -135,7 +143,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
           id: 'user-management',
           label: 'User Management',
           icon: 'fas fa-users',
-          route: '/auth/user-management',
+          route: '/admin/user-management',
           permissions: ['user.manage_roles', 'system.admin']
         },
         {
@@ -206,17 +214,28 @@ export class SidebarComponent implements OnInit, OnDestroy {
   }
 
   private loadUserRole(): void {
-    this.authService.getUserRole().subscribe({
-      next: (response) => {
-        if (response.success && response.data) {
-          this.userRole = response.data.role;
-          this.userPermissions = response.data.permissions || [];
+    // First try to get from cache
+    const cachedRole = this.authService.getCurrentRole();
+    const cachedPermissions = this.authService.getCurrentPermissions();
+    
+    if (cachedRole) {
+      this.userRole = cachedRole;
+      this.userPermissions = cachedPermissions;
+      console.log('Using cached role data in sidebar');
+    } else {
+      // If no cache, fetch from server
+      this.authService.getUserRole().subscribe({
+        next: (response) => {
+          if (response.success && response.data) {
+            this.userRole = response.data.role;
+            this.userPermissions = response.data.permissions || [];
+          }
+        },
+        error: (error) => {
+          console.error('Error loading user role:', error);
         }
-      },
-      error: (error) => {
-        console.error('Error loading user role:', error);
-      }
-    });
+      });
+    }
   }
 
   hasPermission(permissions: string[]): boolean {
@@ -237,6 +256,20 @@ export class SidebarComponent implements OnInit, OnDestroy {
   onMenuItemClick(menuItem: MenuItem): void {
     if (menuItem.route) {
       this.router.navigate([menuItem.route]);
+    } else if (menuItem.children) {
+      this.toggleSubmenu(menuItem.id);
     }
+  }
+
+  toggleSubmenu(menuId: string): void {
+    if (this.expandedMenus.has(menuId)) {
+      this.expandedMenus.delete(menuId);
+    } else {
+      this.expandedMenus.add(menuId);
+    }
+  }
+
+  isSubmenuExpanded(menuId: string): boolean {
+    return this.expandedMenus.has(menuId);
   }
 }

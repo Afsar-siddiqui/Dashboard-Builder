@@ -20,6 +20,13 @@ export class PermissionService {
    * Check if current user has a specific role (secure - from server)
    */
   hasRole(role: string): Observable<boolean> {
+    // First try to get from cache
+    const cachedRole = this.authService.getCurrentRole();
+    if (cachedRole) {
+      return of(this.checkRole(cachedRole, role));
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return false;
@@ -33,6 +40,13 @@ export class PermissionService {
    * Check if current user has any of the specified roles (secure - from server)
    */
   hasAnyRole(roles: string[]): Observable<boolean> {
+    // First try to get from cache
+    const cachedRole = this.authService.getCurrentRole();
+    if (cachedRole) {
+      return of(roles.some(role => this.checkRole(cachedRole, role)));
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return false;
@@ -46,6 +60,13 @@ export class PermissionService {
    * Check if current user has all of the specified roles (secure - from server)
    */
   hasAllRoles(roles: string[]): Observable<boolean> {
+    // First try to get from cache
+    const cachedRole = this.authService.getCurrentRole();
+    if (cachedRole) {
+      return of(roles.every(role => this.checkRole(cachedRole, role)));
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return false;
@@ -59,6 +80,13 @@ export class PermissionService {
    * Check if current user has a specific permission (secure - from server)
    */
   hasPermission(permission: string): Observable<boolean> {
+    // First try to get from cache
+    const cachedPermissions = this.authService.getCurrentPermissions();
+    if (cachedPermissions.length > 0) {
+      return of(cachedPermissions.includes(permission));
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return false;
@@ -72,6 +100,13 @@ export class PermissionService {
    * Check if current user has any of the specified permissions (secure - from server)
    */
   hasAnyPermission(permissions: string[]): Observable<boolean> {
+    // First try to get from cache
+    const cachedPermissions = this.authService.getCurrentPermissions();
+    if (cachedPermissions.length > 0) {
+      return of(permissions.some(permission => cachedPermissions.includes(permission)));
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return false;
@@ -85,6 +120,13 @@ export class PermissionService {
    * Check if current user has all of the specified permissions (secure - from server)
    */
   hasAllPermissions(permissions: string[]): Observable<boolean> {
+    // First try to get from cache
+    const cachedPermissions = this.authService.getCurrentPermissions();
+    if (cachedPermissions.length > 0) {
+      return of(permissions.every(permission => cachedPermissions.includes(permission)));
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return false;
@@ -98,6 +140,13 @@ export class PermissionService {
    * Get current user's role (secure - from server)
    */
   getCurrentRole(): Observable<string | null> {
+    // First try to get from cache
+    const cachedRole = this.authService.getCurrentRole();
+    if (cachedRole) {
+      return of(cachedRole);
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return null;
@@ -111,6 +160,13 @@ export class PermissionService {
    * Get current user's permissions (secure - from server)
    */
   getCurrentPermissions(): Observable<string[]> {
+    // First try to get from cache
+    const cachedPermissions = this.authService.getCurrentPermissions();
+    if (cachedPermissions.length > 0) {
+      return of(cachedPermissions);
+    }
+    
+    // If no cache, fetch from server
     return this.authService.getUserRole().pipe(
       map(roleResponse => {
         if (!roleResponse.success) return [];

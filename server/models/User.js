@@ -24,6 +24,11 @@ class User {
     this.updatedAt = data.updated_at;
     this.createdBy = data.created_by;
     this.updatedBy = data.updated_by;
+
+    //role info
+    this.roleName = data.role_name;
+    this.roleDescription = data.role_description;
+    this.roleIsActive = data.role_is_active;
   }
 
   /**
@@ -143,10 +148,16 @@ class User {
       request.input('search', sql.NVarChar(255), `%${search}%`);
 
       let whereClause = 'WHERE 1=1';
+      let whereClauseWithAlias = 'WHERE 1=1';
       if (isActive !== null) {
         request.input('isActive', sql.Bit, isActive);
         whereClause += ' AND is_active = @isActive';
+        whereClauseWithAlias += ' AND u.is_active = @isActive';
       }
+      
+      // Add search conditions to both where clauses
+      whereClause += ' AND (email LIKE @search OR username LIKE @search OR first_name LIKE @search OR last_name LIKE @search)';
+      whereClauseWithAlias += ' AND (u.email LIKE @search OR u.username LIKE @search OR u.first_name LIKE @search OR u.last_name LIKE @search)';
 
       // Get total count
       const countRequest = pool.request();
@@ -156,17 +167,22 @@ class User {
       }
 
       const countResult = await countRequest.query(`
-        SELECT COUNT(*) as total FROM users 
-        ${whereClause}
-        AND (email LIKE @search OR username LIKE @search OR first_name LIKE @search OR last_name LIKE @search)
+        SELECT COUNT(*) as total FROM users u
+        ${whereClauseWithAlias}
       `);
 
-      // Get users
+      // Get users with their roles
       const result = await request.query(`
-        SELECT * FROM users 
-        ${whereClause}
-        AND (email LIKE @search OR username LIKE @search OR first_name LIKE @search OR last_name LIKE @search)
-        ORDER BY created_at DESC
+        SELECT 
+          u.*,
+          r.name as role_name,
+          r.description as role_description,
+          ur.is_active as role_is_active
+        FROM users u
+        LEFT JOIN user_roles ur ON u.id = ur.user_id
+        LEFT JOIN roles r ON ur.role_id = r.id
+        ${whereClauseWithAlias}
+        ORDER BY u.created_at DESC
         OFFSET @offset ROWS
         FETCH NEXT @limit ROWS ONLY
       `);
@@ -196,28 +212,44 @@ class User {
       request.input('id', sql.Int, id);
 
       const updateFields = [];
-      const allowedFields = [
-        'email', 'username', 'firstName', 'lastName', 'displayName', 
-        'avatarUrl', 'isActive', 'isVerified', 'emailVerifiedAt', 'last_login_at'
-      ];
-
+      
+      // Field mapping from frontend camelCase to database snake_case
+      const fieldMapping = {
+        'email': 'email',
+        'username': 'username',
+        'firstName': 'first_name',
+        'lastName': 'last_name',
+        'displayName': 'display_name',
+        'avatarUrl': 'avatar_url',
+        'isActive': 'is_active',
+        'isVerified': 'is_verified',
+        'emailVerifiedAt': 'email_verified_at',
+        'lastLoginAt': 'last_login_at',
+        'roleName': 'role_name',
+        'organizationId': 'organization_id'
+      };
+      
       for (const [key, value] of Object.entries(updateData)) {
-        if (allowedFields.includes(key) && value !== undefined) {
+        if (fieldMapping[key] && value !== undefined) {
+          const dbColumnName = fieldMapping[key];
           const paramName = key.charAt(0).toLowerCase() + key.slice(1);
           
           // Handle different data types
-          if (key === 'last_login_at' || key === 'emailVerifiedAt') {
+          if (key === 'lastLoginAt' || key === 'emailVerifiedAt') {
             // Date fields
             request.input(paramName, sql.DateTime2, value);
           } else if (key === 'isActive' || key === 'isVerified') {
             // Boolean fields
             request.input(paramName, sql.Bit, value);
+          } else if (key === 'organizationId') {
+            // Integer fields
+            request.input(paramName, sql.Int, value);
           } else {
             // String fields
             request.input(paramName, sql.NVarChar, value);
           }
           
-          updateFields.push(`${key.toLowerCase()} = @${paramName}`);
+          updateFields.push(`${dbColumnName} = @${paramName}`);
         }
       }
       
@@ -226,11 +258,16 @@ class User {
       }
 
       updateFields.push('updated_at = GETDATE()');
-      request.input('updatedBy', sql.Int, updateData.updatedBy);
+      
+      // Add updatedBy if provided, otherwise use the current user ID or null
+      if (updateData.updatedBy) {
+        request.input('updatedBy', sql.Int, updateData.updatedBy);
+        updateFields.push('updated_by = @updatedBy');
+      }
 
       const result = await request.query(`
         UPDATE users 
-        SET ${updateFields.join(', ')}, updated_by = @updatedBy
+        SET ${updateFields.join(', ')}
         OUTPUT INSERTED.*
         WHERE id = @id
       `);

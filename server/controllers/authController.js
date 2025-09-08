@@ -277,7 +277,7 @@ class AuthController {
 
       // Update user last login
       await User.update(this.database, user.id, {
-        last_login_at: new Date()
+        lastLoginAt: new Date()
       });
 
       // Get user roles and permissions

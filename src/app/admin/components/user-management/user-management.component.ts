@@ -16,7 +16,7 @@ interface User {
   firstName: string;
   lastName: string;
   displayName?: string;
-  roleName: string;
+  roleName?: string;
   isActive: boolean;
   isVerified: boolean;
   createdAt: string;
@@ -48,6 +48,7 @@ export class UserManagementComponent implements OnInit {
   currentPage = 1;
   itemsPerPage = 10;
   totalUsers = 0;
+  private searchTimeout: any;
 
   constructor(
     private fb: FormBuilder,
@@ -116,38 +117,45 @@ export class UserManagementComponent implements OnInit {
 
   loadUsers(): void {
     console.log('UserManagementComponent - Loading users...');
-    // For now, we'll create a mock users array since we don't have a getUsers API yet
-    // In a real implementation, you would call this.authService.getUsers()
-    this.users = [
-      {
-        id: 1,
-        email: 'admin@example.com',
-        username: 'admin',
-        firstName: 'Admin',
-        lastName: 'User',
-        displayName: 'Admin User',
-        roleName: 'super_admin',
-        isActive: true,
-        isVerified: true,
-        createdAt: '2024-01-01T00:00:00Z',
-        lastLoginAt: '2024-01-15T10:30:00Z',
-        organizationId: 1
+    
+    // Build query parameters for pagination and search
+    const params = new URLSearchParams();
+    params.set('page', this.currentPage.toString());
+    params.set('limit', this.itemsPerPage.toString());
+    if (this.searchTerm) {
+      params.set('search', this.searchTerm);
+    }
+    
+    const url = `/auth/users?${params.toString()}`;
+    console.log('UserManagementComponent - API URL:', url);
+    
+    this.authService.getAll(url).subscribe({
+      next: (response) => {
+        console.log('UserManagementComponent - Users loaded:', response);
+        if (response.success && response.data) {
+          this.users = response.data;
+          
+          // Update pagination info from server response
+          if (response.pagination) {
+            this.totalUsers = response.pagination.total;
+            this.currentPage = response.pagination.page;
+            this.itemsPerPage = response.pagination.limit;
+          } else {
+            // Fallback to client-side pagination if server doesn't provide pagination info
+            this.totalUsers = this.users.length;
+          }
+        } else {
+          this.users = [];
+          this.totalUsers = 0;
+        }
       },
-      {
-        id: 2,
-        email: 'user@example.com',
-        username: 'user',
-        firstName: 'Regular',
-        lastName: 'User',
-        displayName: 'Regular User',
-        roleName: 'viewer',
-        isActive: true,
-        isVerified: false,
-        createdAt: '2024-01-02T00:00:00Z',
-        organizationId: 1
+      error: (error) => {
+        console.error('UserManagementComponent - Error loading users:', error);
+        this.showAlert('Failed to load users', 'danger');
+        this.users = [];
+        this.totalUsers = 0;
       }
-    ];
-    this.totalUsers = this.users.length;
+    });
   }
 
   refreshUsers(): void {
@@ -156,34 +164,38 @@ export class UserManagementComponent implements OnInit {
   }
 
   get filteredUsers(): User[] {
-    if (!this.searchTerm) {
-      return this.users;
-    }
-    return this.users.filter(user => 
-      user.email.toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-      user.username.toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-      user.firstName.toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-      user.lastName.toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-      user.roleName.toLowerCase().includes(this.searchTerm.toLowerCase())
-    );
+    // With server-side search, we just return the users as they come from the server
+    // The server already handles filtering based on the search term
+    return this.users;
   }
 
   get paginatedUsers(): User[] {
-    const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    const endIndex = startIndex + this.itemsPerPage;
-    return this.filteredUsers.slice(startIndex, endIndex);
+    // With server-side pagination, we just return the users as they come from the server
+    // The server already handles pagination, so we don't need to slice the array
+    return this.users;
   }
 
   get totalPages(): number {
-    return Math.ceil(this.filteredUsers.length / this.itemsPerPage);
+    return Math.ceil(this.totalUsers / this.itemsPerPage);
   }
 
   onPageChange(page: number): void {
     this.currentPage = page;
+    this.loadUsers(); // Reload data from server with new page
   }
 
   onSearchChange(): void {
     this.currentPage = 1; // Reset to first page when searching
+    // Debounce search to avoid too many API calls
+    clearTimeout(this.searchTimeout);
+    this.searchTimeout = setTimeout(() => {
+      this.loadUsers(); // Reload data from server with search term
+    }, 500); // 500ms delay
+  }
+
+  onItemsPerPageChange(): void {
+    this.currentPage = 1; // Reset to first page when changing items per page
+    this.loadUsers(); // Reload data from server with new limit
   }
 
   editUser(user: User): void {
@@ -219,7 +231,7 @@ export class UserManagementComponent implements OnInit {
         lastName: formData.lastName,
         displayName: formData.displayName,
         roleName: formData.roleName,
-        organizationId: formData.organizationId ? parseInt(formData.organizationId) : null,
+        //organizationId: formData.organizationId ? parseInt(formData.organizationId) : null,
         isActive: formData.isActive,
         isVerified: formData.isVerified
       };
@@ -229,18 +241,33 @@ export class UserManagementComponent implements OnInit {
         updateData.password = formData.password;
       }
 
-      // For now, just update the local array
-      // In a real implementation, you would call this.authService.updateUser(this.editingUserId, updateData)
-      const userIndex = this.users.findIndex(u => u.id === this.editingUserId);
-      if (userIndex !== -1) {
-        this.users[userIndex] = { ...this.users[userIndex], ...updateData };
-      }
-
-      this.isCreating = false;
-      this.isEditing = false;
-      this.editingUserId = null;
-      this.showCreateForm = true;
-      this.showAlert('User updated successfully', 'success');
+      // Call the API to update user
+      this.authService.updateUser(this.editingUserId, updateData).subscribe({
+        next: (response) => {
+          console.log('User updated:', response);
+          if (response.success) {
+            // Update the user in the local array with the complete response data
+            const userIndex = this.users.findIndex(u => u.id === this.editingUserId);
+            if (userIndex !== -1) {
+              this.users[userIndex] = response.data; // response.data is a single user object with role info
+            }
+            
+            this.showAlert(response.message || 'User updated successfully', 'success');
+            this.resetForm();
+          } else {
+            this.showAlert('Failed to update user', 'danger');
+          }
+          this.isCreating = false;
+          this.isEditing = false;
+          this.editingUserId = null;
+          this.showCreateForm = true;
+        },
+        error: (error) => {
+          console.error('Error updating user:', error);
+          this.showAlert('Failed to update user', 'danger');
+          this.isCreating = false;
+        }
+      });
     }
   }
 
@@ -248,13 +275,27 @@ export class UserManagementComponent implements OnInit {
     if (confirm(`Are you sure you want to delete user "${user.email}"?`)) {
       this.isDeleting = true;
       
-      // For now, just remove from local array
-      // In a real implementation, you would call this.authService.deleteUser(user.id)
-      this.users = this.users.filter(u => u.id !== user.id);
-      this.totalUsers = this.users.length;
-      
-      this.isDeleting = false;
-      this.showAlert('User deleted successfully', 'success');
+      // Call the API to delete user
+      this.authService.delete(`/auth/users/${user.id}`).subscribe({
+        next: (response) => {
+          console.log('User deleted:', response);
+          if (response.success) {
+            // Remove from local array
+            this.users = this.users.filter(u => u.id !== user.id);
+            this.totalUsers = this.users.length;
+            
+            this.showAlert(response.message || 'User deleted successfully', 'success');
+          } else {
+            this.showAlert('Failed to delete user', 'danger');
+          }
+          this.isDeleting = false;
+        },
+        error: (error) => {
+          console.error('Error deleting user:', error);
+          this.showAlert('Failed to delete user', 'danger');
+          this.isDeleting = false;
+        }
+      });
     }
   }
 
@@ -266,9 +307,24 @@ export class UserManagementComponent implements OnInit {
   }
 
   toggleUserStatus(user: User): void {
-    user.isActive = !user.isActive;
-    // In a real implementation, you would call this.authService.updateUser(user.id, { isActive: user.isActive })
-    this.showAlert(`User ${user.isActive ? 'activated' : 'deactivated'} successfully`, 'success');
+    const newStatus = !user.isActive;
+    
+    // Call the API to update user status
+    this.authService.put(`/auth/users/${user.id}`, { isActive: newStatus }).subscribe({
+      next: (response) => {
+        console.log('User status updated:', response);
+        if (response.success) {
+          user.isActive = newStatus;
+          this.showAlert(`User ${user.isActive ? 'activated' : 'deactivated'} successfully`, 'success');
+        } else {
+          this.showAlert('Failed to update user status', 'danger');
+        }
+      },
+      error: (error) => {
+        console.error('Error updating user status:', error);
+        this.showAlert('Failed to update user status', 'danger');
+      }
+    });
   }
 
   toggleCreateForm(): void {
