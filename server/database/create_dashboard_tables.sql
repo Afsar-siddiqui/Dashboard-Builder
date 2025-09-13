@@ -127,17 +127,25 @@ CREATE TABLE data_source_shares (
     shared_by INT NOT NULL,
     shared_at DATETIME2 DEFAULT GETDATE(),
     is_active BIT DEFAULT 1,
-    
+
     -- Foreign keys
-    FOREIGN KEY (data_source_id) REFERENCES data_sources(id) ON DELETE CASCADE,
-    FOREIGN KEY (shared_with_user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (shared_with_organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
-    FOREIGN KEY (shared_by) REFERENCES users(id),
-    
-    -- Indexes
-    INDEX IX_data_source_shares_source (data_source_id),
-    INDEX IX_data_source_shares_user (shared_with_user_id)
+    CONSTRAINT FK_data_source_shares_source 
+        FOREIGN KEY (data_source_id) REFERENCES data_sources(id) ON DELETE CASCADE,
+
+    CONSTRAINT FK_data_source_shares_user 
+        FOREIGN KEY (shared_with_user_id) REFERENCES users(id),
+
+    CONSTRAINT FK_data_source_shares_org 
+        FOREIGN KEY (shared_with_organization_id) REFERENCES organizations(id),
+
+    CONSTRAINT FK_data_source_shares_sharedby 
+        FOREIGN KEY (shared_by) REFERENCES users(id)
 );
+
+-- Indexes
+CREATE INDEX IX_data_source_shares_source ON data_source_shares(data_source_id);
+CREATE INDEX IX_data_source_shares_user ON data_source_shares(shared_with_user_id);
+
 
 -- Widget library - Company-specific widget templates
 CREATE TABLE widget_templates (
@@ -192,6 +200,28 @@ CREATE TABLE audit_logs (
     INDEX IX_audit_logs_action (action),
     INDEX IX_audit_logs_resource (resource_type, resource_id),
     INDEX IX_audit_logs_created (created_at)
+);
+
+-- Notifications table for user notifications
+CREATE TABLE notifications (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    user_id INT NOT NULL,
+    type NVARCHAR(50) NOT NULL, -- 'dashboard_shared', 'dashboard_updated', 'comment_added', etc.
+    title NVARCHAR(255) NOT NULL,
+    message NVARCHAR(1000) NOT NULL,
+    data NVARCHAR(MAX), -- JSON data for additional context
+    is_read BIT DEFAULT 0,
+    created_at DATETIME2 DEFAULT GETDATE(),
+    read_at DATETIME2 NULL,
+    
+    -- Foreign keys
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    
+    -- Indexes
+    INDEX IX_notifications_user (user_id),
+    INDEX IX_notifications_type (type),
+    INDEX IX_notifications_read (is_read),
+    INDEX IX_notifications_created (created_at)
 );
 
 -- Organization settings for customization

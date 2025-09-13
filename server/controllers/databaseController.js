@@ -1146,6 +1146,50 @@ class DatabaseController {
   }
 
   /**
+   * pass query id then get the query from dashboard_builder database
+   * then pass connectionId and query to executeQuery method and return the response
+   * Get executed query response by ID from dashboard_builder database
+   */
+  async getExecuteQueryResponseById(req, res) {
+    try {
+      const { queryId } = req.params;
+      const queryData = await this.getExecutedQueryByIdInternal(queryId);
+      if (!queryData) {
+        return res.status(404).json({ error: 'Query not found' });
+      }
+      
+      // Create a mock request object for executeQuery method
+      const mockReq = {
+        body: {
+          connectionId: queryData.connectionId,
+          query: queryData.query
+        }
+      };
+      
+      // Create a mock response object to capture the result
+      let queryResponse;
+      const mockRes = {
+        json: (data) => {
+          queryResponse = data;
+        },
+        status: (code) => ({
+          json: (data) => {
+            queryResponse = data;
+          }
+        })
+      };
+      
+      await this.executeQuery(mockReq, mockRes);
+      console.log('queryResponse', queryResponse);
+      res.json({ success: true, data: queryResponse });
+    }
+    catch (error) {
+      console.error('Error getting executed query response by ID from database:', error);
+      res.status(500).json({ error: 'Failed to get query response' });
+    }
+  }
+
+  /**
    * Get database schema
    * @param {Object} req - Express request object
    * @param {Object} res - Express response object

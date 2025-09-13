@@ -65,7 +65,12 @@ export interface DashboardUpdateRequest {
   dataBindings?: any;
   themeConfig?: any;
   isPublic?: boolean;
+  isPrivate?: boolean;
   isTemplate?: boolean;
+  status?: string;
+  isActive?: boolean;
+  allowEdit?: boolean;
+  shareMessage?: string;
   changeDescription?: string;
 }
 
@@ -110,13 +115,14 @@ export interface DashboardAccessSummary {
 
 export interface DashboardListResponse {
   success: boolean;
-  data: Dashboard[];
+  data: any;
   pagination: {
     page: number;
     limit: number;
     total: number;
     totalPages: number;
   };
+  message: string;
 }
 
 @Injectable({
@@ -124,7 +130,9 @@ export interface DashboardListResponse {
 })
 export class DashboardService {
   private readonly API_BASE_URL: string;
-  private readonly TOKEN_KEY = 'auth_token';
+
+  private readonly TOKEN_KEY = 'dashboard_builder_token';
+  private readonly REFRESH_TOKEN_KEY = 'dashboard_builder_refresh_token';
   
   // Dashboard state management
   private currentDashboardSubject = new BehaviorSubject<Dashboard | null>(null);
@@ -143,10 +151,17 @@ export class DashboardService {
   }
 
   /**
-   * Get stored authentication token
+   * Get stored token
    */
-  private getStoredToken(): string | null {
+  getStoredToken(): string | null {
     return localStorage.getItem(this.TOKEN_KEY);
+  }
+
+  /**
+   * Get stored refresh token
+   */
+  getStoredRefreshToken(): string | null {
+    return localStorage.getItem(this.REFRESH_TOKEN_KEY);
   }
 
   /**
@@ -184,33 +199,45 @@ export class DashboardService {
     );
   }
 
+
   /**
    * Get all dashboards with pagination and filtering
    */
-  getDashboards(options: {
+  getDashboards(params?: {
     page?: number;
     limit?: number;
     search?: string;
-    isPublic?: boolean;
-    isTemplate?: boolean;
-    isActive?: boolean;
-    createdBy?: number;
-  } = {}): Observable<DashboardListResponse> {
-    const params = new URLSearchParams();
-    
-    if (options.page) params.set('page', options.page.toString());
-    if (options.limit) params.set('limit', options.limit.toString());
-    if (options.search) params.set('search', options.search);
-    if (options.isPublic !== undefined) params.set('isPublic', options.isPublic.toString());
-    if (options.isTemplate !== undefined) params.set('isTemplate', options.isTemplate.toString());
-    if (options.isActive !== undefined) params.set('isActive', options.isActive.toString());
-    if (options.createdBy) params.set('createdBy', options.createdBy.toString());
+    status?: string;
+    visibility?: string;
+    tags?: string[];
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+  }): Observable<{ success: boolean; data: Dashboard[]; pagination: { total: number; page: number; limit: number; totalPages: number } }> {
+    let url = this.API_BASE_URL;
+    if (params) {
+      const queryParams = new URLSearchParams();
+      if (params.page) queryParams.append('page', params.page.toString());
+      if (params.limit) queryParams.append('limit', params.limit.toString());
+      if (params.search) queryParams.append('search', params.search);
+      if (params.status) queryParams.append('status', params.status);
+      if (params.visibility) queryParams.append('visibility', params.visibility);
+      if (params.tags && params.tags.length > 0) queryParams.append('tags', params.tags.join(','));
+      if (params.sortBy) queryParams.append('sortBy', params.sortBy);
+      if (params.sortOrder) queryParams.append('sortOrder', params.sortOrder);
+      
+      const queryString = queryParams.toString();
+      if (queryString) {
+        url += `?${queryString}`;
+      }
+    }
 
-    const url = `${this.API_BASE_URL}?${params.toString()}`;
-    
-    return this.http.get<DashboardListResponse>(url, { headers: this.getHeaders() }).pipe(
+    return this.http.get<{ success: boolean; data: Dashboard[]; pagination: { total: number; page: number; limit: number; totalPages: number } }>(
+      url,
+      { headers: this.getHeaders() }
+    ).pipe(
       tap(response => {
         if (response.success) {
+          // Update dashboards list
           this.dashboardsSubject.next(response.data);
         }
       }),
@@ -502,6 +529,37 @@ export class DashboardService {
     ).pipe(
       catchError(error => {
         console.error('Error getting dashboard access summary:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Get dashboard sharing status
+   */
+  getDashboardSharingStatus(id: number): Observable<{ success: boolean; data: any }> {
+    return this.http.get<{ success: boolean; data: any }>(
+      `${this.API_BASE_URL}/${id}/sharing-status`,
+      { headers: this.getHeaders() }
+    ).pipe(
+      catchError(error => {
+        console.error('Error getting dashboard sharing status:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Update share active status
+   */
+  updateShareStatus(shareId: number, isActive: boolean): Observable<{ success: boolean; data: any; message: string }> {
+    return this.http.put<{ success: boolean; data: any; message: string }>(
+      `${this.API_BASE_URL}/shares/${shareId}/status`,
+      { isActive },
+      { headers: this.getHeaders() }
+    ).pipe(
+      catchError(error => {
+        console.error('Error updating share status:', error);
         return throwError(() => error);
       })
     );

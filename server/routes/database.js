@@ -37,6 +37,7 @@ router.get('/schema/:connectionId', databaseController.getSchema.bind(databaseCo
 
 // Executed queries management (for dashboard builder)
 router.get('/executed-queries', databaseController.getExecutedQueries.bind(databaseController));
+router.get('/executed-queries-by-id/:queryId', databaseController.getExecuteQueryResponseById.bind(databaseController));
 router.get('/executed-queries/:queryId', databaseController.getExecutedQueryById.bind(databaseController));
 router.put('/executed-queries/:queryId', createDatabaseLimiter(), databaseController.updateExecutedQuery.bind(databaseController));
 router.delete('/executed-queries/:queryId', createDatabaseLimiter(), databaseController.deleteExecutedQuery.bind(databaseController));

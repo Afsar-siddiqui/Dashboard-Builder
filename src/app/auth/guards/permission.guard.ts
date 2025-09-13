@@ -31,6 +31,7 @@ export class PermissionGuard implements CanActivate {
       take(1),
       switchMap(isAuthenticated => {
         if (!isAuthenticated) {
+          console.log('PermissionGuard - User is not authenticated');
           this.router.navigate(['/auth/login'], { 
             queryParams: { returnUrl: state.url } 
           });

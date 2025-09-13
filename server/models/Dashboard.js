@@ -290,6 +290,27 @@ class Dashboard {
     }
   }
 
+  /* update dashboard active status */
+  static async updateActiveStatus(pool, id, isActive) {
+    try {
+      const request = pool.request();
+      request.input('id', sql.Int, id);
+      request.input('isActive', sql.Bit, isActive);
+
+      const result = await request.query(`
+        UPDATE dashboards 
+        SET is_active = @isActive
+        WHERE id = @id
+      `);
+
+      return result.rowsAffected[0] > 0;
+    }
+    catch (error) {
+      console.error('Error updating dashboard active status:', error);
+      throw error;
+    }
+  }
+
   /**
    * Delete dashboard (soft delete)
    * @param {Object} pool - Database connection pool

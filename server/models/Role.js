@@ -71,6 +71,27 @@ class Role {
   }
 
   /**
+   * Find user role by user ID
+   * @param {Object} pool - Database connection pool
+   * @param {number} id - user ID
+   * @returns {Promise<Role|null>}
+   */
+  static async findRoleIdByUserId(pool, id) {
+    try {
+      const request = pool.request();
+      request.input('id', sql.Int, id);
+
+      const result = await request.query(`
+        SELECT * FROM user_roles WHERE user_id = @id
+      `);
+      return result.recordset.length > 0 ? new Role(result.recordset[0]) : null;
+    } catch (error) {
+      console.error('Error finding user role by user ID from user_roles table:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Find role by name
    * @param {Object} pool - Database connection pool
    * @param {string} name - Role name

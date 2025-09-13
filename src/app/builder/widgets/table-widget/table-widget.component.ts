@@ -1,6 +1,8 @@
 import { Component, Input, OnInit, OnChanges, SimpleChanges, Renderer2, ElementRef, Inject, OnDestroy, ViewContainerRef, ComponentRef, TemplateRef, ViewChild } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
+import { DatabaseService } from 'src/app/core/database.service';
+import { ApiService } from 'src/app/core/api.service';
 
 export interface TableColumn {
   key: string;
@@ -57,7 +59,9 @@ export class TableWidgetComponent implements OnInit, OnChanges, OnDestroy {
     private renderer: Renderer2,
     private elementRef: ElementRef,
     @Inject(DOCUMENT) private document: Document,
-    private viewContainerRef: ViewContainerRef
+    private viewContainerRef: ViewContainerRef,
+    private databaseService: DatabaseService,
+    private apiService: ApiService
   ) {}
 
   ngOnInit() {
@@ -93,11 +97,33 @@ export class TableWidgetComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   processData() {
-    if (!this.data || this.data.length === 0) {
-      // Generate sample data if none provided
+    console.log('Processing table widget:', this.widget);
+    
+    if (this.widget && this.widget.dataBinding) {
+      const dataBinding = this.widget.dataBinding;
+      
+      if (dataBinding.dataSourceType === 'database') {
+        this.getDataFromDatabase();
+        return; // Exit early, processData will be called again after data is fetched
+      } else if (dataBinding.dataSourceType === 'api') {
+        this.getDataFromApi();
+        return; // Exit early, processData will be called again after data is fetched
+      } else if (dataBinding.dataSourceType === 'file') {
+        this.processFileData();
+      } else if (dataBinding.dataSourceType === 'computed') {
+        this.processComputedData();
+      } else {
+        this.generateSampleData();
+      }
+    } else if (!this.data || this.data.length === 0) {
       this.generateSampleData();
     }
 
+    // Process the data (extract columns, update rows, pagination)
+    this.processTableData();
+  }
+
+  processTableData() {
     // Extract columns from data
     if (this.data.length > 0) {
       const firstRow = this.data[0];
@@ -116,9 +142,76 @@ export class TableWidgetComponent implements OnInit, OnChanges, OnDestroy {
         };
       });
     }
-
+    console.log('columns', this.columns);
+    console.log('processTableData', this.data);
     this.rows = [...this.data];
     this.updatePagination();
+  }
+
+  getDataFromDatabase() {
+    if (!this.widget.dataBinding) return;
+    
+    const dataBinding = this.widget.dataBinding;
+    const queryId = dataBinding.bindingConfig.dataSource.storedQueryId;
+    
+    //this.databaseService.executeQuery(dataBinding.dataSourceId, query).subscribe({
+    this.databaseService.executeQueryById(queryId).subscribe({
+      next: (data) => {
+        if (data && data.data.length > 0) {
+          this.data = data.data;
+          //console.log('getDataFromDatabase', this.data);
+          this.processTableData(); // Call processTableData instead of processData
+        } else {
+          this.generateSampleData();
+        }
+      },
+      error: (error) => {
+        console.error('Error fetching table data from database:', error);
+        this.generateSampleData();
+      }
+    });
+  }
+
+  getDataFromApi() {
+    if (!this.widget.dataBinding) return;
+    
+    const dataBinding = this.widget.dataBinding;
+    const endpointId = dataBinding.dataSourceId;
+    
+    this.apiService.executeRequest(endpointId).subscribe({
+      next: (response: any) => {
+        if (response.success && response.data && response.data.length > 0) {
+          this.data = response.data;
+          this.processTableData(); // Call processTableData instead of processData
+        } else {
+          this.generateSampleData();
+        }
+      },
+      error: (error: any) => {
+        console.error('Error fetching table data from API:', error);
+        this.generateSampleData();
+      }
+    });
+  }
+
+  processFileData() {
+    // Process file data if available
+    if (this.widget.data && this.widget.data.length > 0) {
+      this.data = this.widget.data;
+      this.processTableData(); // Call processTableData instead of processData
+    } else {
+      this.generateSampleData();
+    }
+  }
+
+  processComputedData() {
+    // Process computed data if available
+    if (this.widget.data && this.widget.data.length > 0) {
+      this.data = this.widget.data;
+      this.processTableData(); // Call processTableData instead of processData
+    } else {
+      this.generateSampleData();
+    }
   }
 
   generateSampleData() {

@@ -13,6 +13,7 @@ import { FileUploadService } from '../../core/file-upload.service';
 import { HttpClient } from '@angular/common/http';
 import { PermissionService } from '../../core/permission.service';
 import { AuthService } from '../../core/auth.service';
+import { DashboardService, Dashboard, DashboardCreateRequest, DashboardUpdateRequest } from '../../core/dashboard.service';
 
 /**
  * Shell Component - Main Dashboard Builder Interface
@@ -92,6 +93,12 @@ export class ShellComponent implements OnInit, OnDestroy {
   /** Flag to show/hide the properties panel */
   propertiesPanelVisible: boolean = false;
 
+  /** Current dashboard from API */
+  currentDashboard: Dashboard | null = null;
+  
+  /** List of available dashboards from API */
+  availableDashboards: Dashboard[] = [];
+
   // Permission properties
   /** Observable for dashboard creation permission */
   canCreateDashboard$ = this.permissionService.canCreateDashboard();
@@ -147,8 +154,6 @@ export class ShellComponent implements OnInit, OnDestroy {
   newBindingDataLimit: string = '100';
   
   // Axis field management properties
-  /** Selected fields for X-axis mapping */
-  selectedXAxisFields: string[] = [];
   
   /** Selected fields for Y-axis mapping */
   selectedYAxisFields: string[] = [];
@@ -174,6 +179,18 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   /** Available executed queries for database connections */
   availableExecutedQueries: any[] = [];
+
+  /** Available stored queries for the selected database connection */
+  availableStoredQueries: any[] = [];
+
+  /** Selected stored query for data binding */
+  selectedStoredQuery: string = '';
+  
+  /** Selected executed query for data binding */
+  selectedExecutedQuery: string = '';
+  
+  /** Selected table fields for table widgets */
+  selectedTableFields: string[] = [];
 
   // Data pagination and performance settings
   /** Number of records per page for data display */
@@ -289,7 +306,8 @@ export class ShellComponent implements OnInit, OnDestroy {
     private readonly fileUploadService: FileUploadService,
     private readonly http: HttpClient,
     private readonly permissionService: PermissionService,
-    private readonly authService: AuthService
+    private readonly authService: AuthService,
+    private readonly dashboardService: DashboardService
   ) {
     this.selectedDs = this.dataSources.getSelected();
     if (!this.selectedDs) {
@@ -311,6 +329,9 @@ export class ShellComponent implements OnInit, OnDestroy {
   ngOnInit() {
     // Load all available widgets from the factory
     this.loadWidgetPalette();
+
+    // Load dashboards from API
+    this.loadDashboardsFromAPI();
 
     // Subscribe to dashboard state changes
     this.subscription.add(
@@ -337,6 +358,114 @@ export class ShellComponent implements OnInit, OnDestroy {
         this.updateWidgetDataFromBindings(bindings);
       })
     );
+
+    // Load data bindings from localStorage
+    this.loadDataBindingsFromState();
+    
+    // Refresh all widgets with their data bindings after a short delay
+    setTimeout(() => {
+      this.refreshAllWidgetsWithBindings();
+    }, 1000);
+  }
+
+  /**
+   * Loads data bindings from localStorage and applies them to widgets
+   */
+  private loadDataBindingsFromState(): void {
+    // Load data bindings from each widget
+    this.items.forEach(widget => {
+      const dataBinding = (widget as any).dataBinding;
+      if (dataBinding && dataBinding.isActive) {
+        // Create binding in the widget data binding service
+        this.widgetDataBindingService.createBinding(
+          (widget as any).id,
+          dataBinding.dataSourceType as 'api' | 'database' | 'file' | 'computed',
+          dataBinding.dataSourceId,
+          dataBinding.bindingConfig
+        );
+        
+        // Update widget data with the binding
+        this.updateWidgetDataFromBinding(dataBinding.id, dataBinding.bindingConfig?.dataMapping?.isMultiSeries || false, widget);
+        
+        console.log('Loaded data binding from widget:', dataBinding.id, 'for widget:', (widget as any).id);
+      }
+    });
+  }
+
+  /**
+   * Refreshes all widgets with their data bindings
+   * This ensures that all widgets have their live data applied
+   */
+  private refreshAllWidgetsWithBindings(): void {
+    console.log('Refreshing all widgets with data bindings...');
+    
+    this.items.forEach(widget => {
+      const dataBinding = (widget as any).dataBinding;
+      
+      if (dataBinding && dataBinding.isActive) {
+        console.log('Refreshing widget with data binding:', (widget as any).id);
+        this.updateWidgetDataFromBinding(dataBinding.id, dataBinding.bindingConfig?.dataMapping?.isMultiSeries || false, widget);
+      }
+    });
+    
+    console.log('All widgets refreshed with data bindings');
+  }
+
+  /**
+   * Manually refresh a specific widget's data binding
+   * This method can be called from the browser console for testing
+   */
+  refreshWidgetDataBinding(widgetId: string): void {
+    const widget = this.items.find(item => (item as any).id === widgetId);
+    if (!widget) {
+      console.error('Widget not found:', widgetId);
+      return;
+    }
+
+    const dataBinding = (widget as any).dataBinding;
+    if (!dataBinding || !dataBinding.isActive) {
+      console.error('No active data binding found for widget:', widgetId);
+      return;
+    }
+
+    console.log('Refreshing data binding for widget:', widgetId);
+    this.updateWidgetDataFromBinding(dataBinding.id, dataBinding.bindingConfig?.dataMapping?.isMultiSeries || false, widget);
+  }
+
+  /**
+   * Test method to verify data binding persistence
+   * This method can be called from the browser console for testing
+   */
+  testDataBindingPersistence(): void {
+    console.log('=== Data Binding Persistence Test ===');
+    
+    // Test 1: Check current data bindings in widgets
+    const currentBindings = this.dashboardState.getAllDataBindings();
+    console.log('Current data bindings in widgets:', currentBindings);
+    
+    // Test 2: Check localStorage directly
+    const rawData = localStorage.getItem('dashboard_state_v1');
+    if (rawData) {
+      const parsed = JSON.parse(rawData);
+      console.log('Raw localStorage data:', parsed);
+      console.log('Items with data bindings:', parsed.items.filter((item: any) => item.dataBinding));
+    }
+    
+    // Test 3: Check widget data binding service
+    const serviceBindings = this.widgetDataBindingService.getAllBindings();
+    console.log('Widget data binding service bindings:', serviceBindings);
+    
+    // Test 4: Check if widgets have binding data
+    this.items.forEach(item => {
+      if ((item as any).dataBinding) {
+        console.log(`Widget ${(item as any).id} has data binding:`, (item as any).dataBinding);
+      }
+      if ((item as any).bindingData) {
+        console.log(`Widget ${(item as any).id} has binding data:`, (item as any).bindingData);
+      }
+    });
+    
+    console.log('=== End Test ===');
   }
 
   /**
@@ -355,6 +484,24 @@ export class ShellComponent implements OnInit, OnDestroy {
     }));
   }
 
+  /**
+   * Load dashboards from API
+   */
+  private loadDashboardsFromAPI(): void {
+    this.dashboardService.getDashboards({ limit: 100 }).subscribe({
+      next: (response) => {
+        if (response.success) {
+          this.availableDashboards = response.data;
+          console.log('Loaded dashboards from API:', this.availableDashboards.length);
+        }
+      },
+      error: (error) => {
+        console.error('Error loading dashboards from API:', error);
+        this.showNotification('Failed to load dashboards', 'error');
+      }
+    });
+  }
+
   // Dashboard Management Methods
   
   /**
@@ -370,23 +517,61 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
     
     const dashboardData = {
-      id: Date.now().toString(),
       name: this.dashboardName,
-      items: this.items,
-      dataSources: this.availableDataSources,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      description: `Dashboard created on ${new Date().toLocaleDateString()}`,
+      layoutConfig: this.items,
+      widgetsConfig: this.items.map(item => ({
+        id: (item as any).id,
+        type: (item as any).type,
+        label: (item as any).label,
+        data: (item as any).data
+      })),
+      dataBindings: this.dashboardState.getAllDataBindings(),
+      themeConfig: {
+        selectedColorIndex: this.selectedColorIndex,
+        // Add other theme settings as needed
+      },
+      isPublic: false,
+      isTemplate: false
     };
 
-    // Save to localStorage
-    const savedDashboards = this.getSavedDashboards();
-    savedDashboards[dashboardData.id] = dashboardData;
-    localStorage.setItem('savedDashboards', JSON.stringify(savedDashboards));
-    
-    this.hasUnsavedChanges = false;
-    
-    // Show success message
-    this.showNotification('Dashboard saved successfully!', 'success');
+    if (this.currentDashboard) {
+      // Update existing dashboard
+      this.dashboardService.updateDashboard(this.currentDashboard.id, dashboardData).subscribe({
+        next: (response) => {
+          if (response.success) {
+            this.currentDashboard = response.data;
+            this.hasUnsavedChanges = false;
+            this.showNotification('Dashboard updated successfully!', 'success');
+            this.loadDashboardsFromAPI(); // Refresh the list
+          } else {
+            this.showNotification('Failed to update dashboard', 'error');
+          }
+        },
+        error: (error) => {
+          console.error('Error updating dashboard:', error);
+          this.showNotification('Failed to update dashboard', 'error');
+        }
+      });
+    } else {
+      // Create new dashboard
+      this.dashboardService.createDashboard(dashboardData).subscribe({
+        next: (response) => {
+          if (response.success) {
+            this.currentDashboard = response.data;
+            this.hasUnsavedChanges = false;
+            this.showNotification('Dashboard saved successfully!', 'success');
+            this.loadDashboardsFromAPI(); // Refresh the list
+          } else {
+            this.showNotification('Failed to save dashboard', 'error');
+          }
+        },
+        error: (error) => {
+          console.error('Error creating dashboard:', error);
+          this.showNotification('Failed to save dashboard', 'error');
+        }
+      });
+    }
   }
 
   newDashboard() {
@@ -406,6 +591,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.selectedItem = null;
     this.dashboardName = 'Untitled Dashboard';
     this.hasUnsavedChanges = false;
+    this.currentDashboard = null;
     
     // Clear dashboard state
     this.dashboardState.clearItems();
@@ -414,7 +600,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.showNotification('New dashboard created!', 'info');
   }
 
-  loadDashboard(dashboardId: string) {
+  loadDashboard(dashboardId: string | number) {
     if (this.hasUnsavedChanges) {
       const confirmed = confirm('You have unsaved changes. Are you sure you want to load another dashboard? All unsaved changes will be lost.');
       if (!confirmed) {
@@ -422,30 +608,48 @@ export class ShellComponent implements OnInit, OnDestroy {
       }
     }
     
-    const savedDashboards = this.getSavedDashboards();
-    const dashboard = savedDashboards[dashboardId];
+    const id = typeof dashboardId === 'string' ? parseInt(dashboardId) : dashboardId;
     
-    if (dashboard) {
-      this.dashboardName = dashboard.name;
-      this.items = dashboard.items || [];
-      this.hasUnsavedChanges = false;
-      
-      // Update dashboard state
-      this.dashboardState.setItems(this.items);
-      
-      this.showNotification(`Dashboard "${dashboard.name}" loaded successfully!`, 'success');
-    }
+    this.dashboardService.getDashboard(id).subscribe({
+      next: (response) => {
+        if (response.success) {
+          const dashboard = response.data;
+          this.currentDashboard = dashboard;
+          this.dashboardName = dashboard.name;
+          
+          // Load layout configuration
+          if (dashboard.layoutConfig && Array.isArray(dashboard.layoutConfig)) {
+            this.items = dashboard.layoutConfig;
+          } else {
+            this.items = [];
+          }
+          
+          // Load data bindings - they should already be in the items from layoutConfig
+          // The dataBindings from database are now stored inside each widget
+          // No need to process them separately as they're already part of the widget structure
+          
+          // Load theme configuration
+          if (dashboard.themeConfig && dashboard.themeConfig.selectedColorIndex !== undefined) {
+            this.selectedColorIndex = dashboard.themeConfig.selectedColorIndex;
+          }
+          
+          this.hasUnsavedChanges = false;
+          
+          // Update dashboard state
+          this.dashboardState.setItems(this.items);
+          
+          this.showNotification(`Dashboard "${dashboard.name}" loaded successfully!`, 'success');
+        } else {
+          this.showNotification('Dashboard not found!', 'error');
+        }
+      },
+      error: (error) => {
+        console.error('Error loading dashboard:', error);
+        this.showNotification('Failed to load dashboard', 'error');
+      }
+    });
   }
 
-  /**
-   * Retrieves saved dashboards from local storage
-   * 
-   * @returns Object containing all saved dashboards indexed by their IDs
-   */
-  private getSavedDashboards(): { [key: string]: any } {
-    const saved = localStorage.getItem('savedDashboards');
-    return saved ? JSON.parse(saved) : {};
-  }
 
   /**
    * Gets a list of all saved dashboards with metadata
@@ -453,13 +657,12 @@ export class ShellComponent implements OnInit, OnDestroy {
    * @returns Array of dashboard objects with id, name, timestamps, and item count
    */
   getDashboardList(): any[] {
-    const savedDashboards = this.getSavedDashboards();
-    return Object.values(savedDashboards).map((dashboard: any) => ({
+    return this.availableDashboards.map((dashboard: Dashboard) => ({
       id: dashboard.id,
       name: dashboard.name,
       createdAt: dashboard.createdAt,
       updatedAt: dashboard.updatedAt,
-      itemCount: dashboard.items ? dashboard.items.length : 0
+      itemCount: dashboard.layoutConfig ? dashboard.layoutConfig.length : 0
     }));
   }
 
@@ -470,17 +673,33 @@ export class ShellComponent implements OnInit, OnDestroy {
    * 
    * @param dashboardId - The ID of the dashboard to delete
    */
-  deleteDashboard(dashboardId: string) {
+  deleteDashboard(dashboardId: string | number) {
     const confirmed = confirm('Are you sure you want to delete this dashboard? This action cannot be undone.');
     if (!confirmed) {
       return;
     }
     
-    const savedDashboards = this.getSavedDashboards();
-    delete savedDashboards[dashboardId];
-    localStorage.setItem('savedDashboards', JSON.stringify(savedDashboards));
+    const id = typeof dashboardId === 'string' ? parseInt(dashboardId) : dashboardId;
     
-    this.showNotification('Dashboard deleted successfully!', 'success');
+    this.dashboardService.deleteDashboard(id).subscribe({
+      next: (response) => {
+        if (response.success) {
+          this.showNotification('Dashboard deleted successfully!', 'success');
+          this.loadDashboardsFromAPI(); // Refresh the list
+          
+          // If this was the current dashboard, clear it
+          if (this.currentDashboard && this.currentDashboard.id === id) {
+            this.createNewDashboard();
+          }
+        } else {
+          this.showNotification('Failed to delete dashboard', 'error');
+        }
+      },
+      error: (error) => {
+        console.error('Error deleting dashboard:', error);
+        this.showNotification('Failed to delete dashboard', 'error');
+      }
+    });
   }
 
   /**
@@ -507,15 +726,22 @@ export class ShellComponent implements OnInit, OnDestroy {
       return;
     }
     
-    // Check if current dashboard is saved
-    const savedDashboards = this.getSavedDashboards();
-    const currentDashboardId = this.findCurrentDashboardId();
-    
-    if (currentDashboardId) {
-      // Delete from saved dashboards
-      delete savedDashboards[currentDashboardId];
-      localStorage.setItem('savedDashboards', JSON.stringify(savedDashboards));
-      this.showNotification('Current dashboard deleted successfully!', 'success');
+    if (this.currentDashboard) {
+      // Delete from API
+      this.dashboardService.deleteDashboard(this.currentDashboard.id).subscribe({
+        next: (response) => {
+          if (response.success) {
+            this.showNotification('Current dashboard deleted successfully!', 'success');
+            this.loadDashboardsFromAPI(); // Refresh the list
+          } else {
+            this.showNotification('Failed to delete dashboard', 'error');
+          }
+        },
+        error: (error) => {
+          console.error('Error deleting dashboard:', error);
+          this.showNotification('Failed to delete dashboard', 'error');
+        }
+      });
     } else {
       // Just clear current dashboard
       this.showNotification('Current dashboard cleared!', 'info');
@@ -525,33 +751,6 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.createNewDashboard();
   }
 
-  /**
-   * Finds the ID of the currently active dashboard in saved dashboards
-   * 
-   * Compares dashboard name, item count, and first item type to identify
-   * if the current dashboard matches a saved one.
-   * 
-   * @returns The dashboard ID if found, null otherwise
-   */
-  private findCurrentDashboardId(): string | null {
-    const savedDashboards = this.getSavedDashboards();
-    
-    // Find dashboard that matches current name and has similar items
-    for (const [id, dashboard] of Object.entries(savedDashboards)) {
-      if (dashboard.name === this.dashboardName && 
-          dashboard.items && 
-          dashboard.items.length === this.items.length) {
-        // Additional check: compare first few items to ensure it's the same dashboard
-        if (this.items.length === 0 || 
-            (dashboard.items.length > 0 && 
-             dashboard.items[0]['type'] === this.items[0]['type'])) {
-          return id;
-        }
-      }
-    }
-    
-    return null;
-  }
 
   /**
    * Shows a notification message to the user
@@ -873,7 +1072,7 @@ export class ShellComponent implements OnInit, OnDestroy {
       
       // Refresh table columns if this is a table widget
       if (this.selectedItem['type'] === 'table') {
-        this.refreshTableColumns();
+        //this.refreshTableColumns();
       }
       
       // Mark as having unsaved changes
@@ -923,7 +1122,7 @@ export class ShellComponent implements OnInit, OnDestroy {
         }
       } else {
         // If no data yet, generate sample data to get columns
-        const sampleData = this.getSampleData('table');
+        const sampleData = this.widgetFactory.getSampleData('table');
         if (sampleData && sampleData.length > 0) {
           const firstRow = sampleData[0];
           this._tableColumns = Object.keys(firstRow).map((key, index) => ({
@@ -1038,23 +1237,21 @@ export class ShellComponent implements OnInit, OnDestroy {
    * Updates the column visibility configuration in the selected item
    * and triggers a table refresh to apply the changes.
    */
-  onTableColumnVisibilityChange(): void {
+  onTableColumnVisibilityChange(col:any=true): void {
     if (this.selectedItem && this.selectedItem['type'] === 'table') {
       // Update the column visibility in the selected item
       if (!this.selectedItem['columnVisibility']) {
         this.selectedItem['columnVisibility'] = {};
       }
       
-      const columns = this.getTableColumns();
-      columns.forEach(col => {
-        this.selectedItem!['columnVisibility'][col.key] = col.visible;
-      });
+      this.selectedItem!['columnVisibility'][col.key] = col.visible;
+      //console.log('columns', columns);
       
       // Force change detection and update
       this.onPropertyChange();
       
       // Force refresh of the table widget
-      this.forceTableRefresh();
+      //this.forceTableRefresh();
     }
   }
 
@@ -1351,11 +1548,11 @@ export class ShellComponent implements OnInit, OnDestroy {
     
     // For now, load sample data based on chart type
     // In a real implementation, this would execute the query and load real data
-    if (this.selectedItem['type']) {
-      this.selectedItem['data'] = this.getSampleData(this.selectedItem['type']);
+    /* if (this.selectedItem['type']) {
+      this.selectedItem['data'] = this.widgetFactory.getSampleData(this.selectedItem['type']);
       this.dashboardState.updateItem(this.selectedItem);
       console.log('Data loaded for chart type:', this.selectedItem['type']);
-    }
+    } */
   }
 
   /**
@@ -1438,6 +1635,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     newWidget.x = finalPosition.x;
     newWidget.y = finalPosition.y;
 
+    //add the new widget to the dashboard state, it will store also in localStorage
     this.dashboardState.addItem(newWidget);
     this.selectedItem = newWidget;
   }
@@ -1536,215 +1734,6 @@ export class ShellComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Gets default properties for a specific widget type
-   * 
-   * Returns a configuration object with sensible defaults for each widget type.
-   * Includes chart-specific properties like colors, styles, and display options.
-   * These defaults provide a good starting point for widget configuration.
-   * 
-   * @param type - The widget type to get defaults for
-   * @returns Object containing default properties for the widget type
-   */
-  getDefaultPropertiesForType(type: string): any {
-    switch (type) {
-      case 'bar':
-        return {
-          showAxisLabels: true,
-          xAxisLabel: '',
-          yAxisLabel: '',
-          barStyle: 'rounded',
-          barWidth: 60,
-          yAxisStart: 0,
-          yAxisEnd: null,
-          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
-          chartTheme: 'default',
-          enableMultiSeries: true,
-          showLegend: true,
-          stackSeries: false,
-          enableSeriesGrouping: true,
-          seriesSpacing: 2,
-          enableDataLabels: false,
-          enableTooltips: true,
-          enableZoom: false,
-          enableDrillDown: false
-        };
-      case 'stacked':
-        return {
-          showAxisLabels: true,
-          xAxisLabel: '',
-          yAxisLabel: '',
-          barStyle: 'rounded',
-          barWidth: 60,
-          yAxisStart: 0,
-          yAxisEnd: null,
-          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
-          chartTheme: 'default',
-          enableMultiSeries: true,
-          showLegend: true,
-          stackSeries: true,
-          enableSeriesGrouping: true,
-          seriesSpacing: 0,
-          enableDataLabels: false,
-          enableTooltips: true,
-          enableZoom: false,
-          enableDrillDown: false,
-          stackType: 'normal' // 'normal', '100%', 'expand'
-        };
-      case 'line':
-        return {
-          showAxisLabels: true,
-          xAxisLabel: '',
-          yAxisLabel: '',
-          lineStyle: 'solid',
-          lineWidth: 3,
-          smoothLines: true,
-          showPoints: true,
-          yAxisStart: 0,
-          yAxisEnd: null,
-          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
-          chartTheme: 'default',
-          enableMultiSeries: true,
-          showLegend: true,
-          stackSeries: false,
-          enableSeriesGrouping: true,
-          enableDataLabels: false,
-          enableTooltips: true,
-          enableZoom: true,
-          enableDrillDown: false,
-          pointSize: 6,
-          enableAreaFill: false,
-          enableGridLines: true
-        };
-      case 'area':
-        return {
-          showAxisLabels: true,
-          xAxisLabel: '',
-          yAxisLabel: '',
-          lineStyle: 'solid',
-          lineWidth: 3,
-          smoothLines: true,
-          showPoints: false,
-          yAxisStart: 0,
-          yAxisEnd: null,
-          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
-          chartTheme: 'default',
-          enableMultiSeries: true,
-          showLegend: true,
-          stackSeries: true,
-          enableSeriesGrouping: true,
-          enableDataLabels: false,
-          enableTooltips: true,
-          enableZoom: true,
-          enableDrillDown: false,
-          areaOpacity: 0.6,
-          enableGridLines: true,
-          fillMode: 'solid' // 'solid', 'gradient', 'pattern'
-        };
-      case 'scatter':
-        return {
-          showAxisLabels: true,
-          xAxisLabel: '',
-          yAxisLabel: '',
-          pointSize: 8,
-          showPoints: true,
-          showTrendLine: false,
-          smoothLines: false,
-          showGrid: true,
-          yAxisStart: 0,
-          yAxisEnd: null,
-          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
-          chartTheme: 'default',
-          enableMultiSeries: true,
-          showLegend: true,
-          stackSeries: false,
-          enableSeriesGrouping: true,
-          enableDataLabels: false,
-          enableTooltips: true,
-          enableZoom: true,
-          enableDrillDown: false,
-          pointShape: 'circle', // 'circle', 'square', 'triangle', 'diamond'
-          enableBubbleSize: false,
-          bubbleSizeField: '',
-          enableTrendAnalysis: false
-        };
-      case 'pie':
-        return {
-          showAxisLabels: false,
-          innerRadius: 0,
-          showLabels: true,
-          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272'],
-          chartTheme: 'default'
-        };
-      case 'donut':
-        return {
-          showAxisLabels: false,
-          innerRadius: 40,
-          showLabels: true,
-          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272'],
-          chartTheme: 'default'
-        };
-      case 'table':
-        return {
-          showHeaders: true,
-          enablePagination: true,
-          rowsPerPage: 10,
-          enableSorting: true,
-          enableColumnSelection: true,
-          enableColumnReorder: true
-        };
-      case 'kpi':
-        return {
-          format: 'number',
-          decimalPlaces: 2,
-          prefix: '',
-          suffix: '',
-          icon: 'fas fa-chart-line',
-          iconPosition: 'left',
-          iconColor: '#007bff',
-          iconSize: 24,
-          valueColor: '#333',
-          titleColor: '#666',
-          diffColor: '#28a745',
-          backgroundColor: '#ffffff',
-          borderColor: '#e9ecef',
-          borderRadius: 8,
-          showTrend: true,
-          showThresholds: false,
-          thresholdWarning: null,
-          thresholdCritical: null
-        };
-      case 'table':
-        return {
-          showHeaders: true,
-          enablePagination: true,
-          rowsPerPage: 10,
-          enableSorting: true,
-          enableColumnSelection: true,
-          enableColumnReorder: true,
-          title: 'Data Table'
-        };
-      case 'link':
-        return {
-          title: 'Link Widget',
-          url: 'https://example.com',
-          description: 'Click to navigate to external application or website',
-          icon: 'fas fa-external-link-alt',
-          iconColor: '#007bff',
-          backgroundColor: '#ffffff',
-          textColor: '#333333',
-          borderColor: '#e9ecef',
-          borderRadius: 8,
-          openInNewTab: true,
-          showIcon: true,
-          showDescription: true,
-          linkType: 'external'
-        };
-      default:
-        return {};
-    }
-  }
-
-  /**
    * Gets the title for the properties panel based on the selected item type
    * 
    * Returns a descriptive title that indicates what type of properties
@@ -1814,174 +1803,6 @@ export class ShellComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Gets sample data for a specific widget type
-   * 
-   * Returns realistic sample data that demonstrates the widget's capabilities.
-   * Different widget types get different data structures appropriate for their
-   * visualization needs. Now includes enhanced multi-series data for charts.
-   * 
-   * @param type - The widget type to get sample data for
-   * @returns Sample data object or array appropriate for the widget type
-   */
-  getSampleData(type: string): any {
-    switch (type) {
-      case 'kpi':
-        return {
-          value: 1250,
-          diff: 12.5
-        };
-      case 'table':
-        return [
-          { id: 1, name: 'John Doe', email: 'john@example.com', role: 'Admin', status: 'Active' },
-          { id: 2, name: 'Jane Smith', email: 'jane@example.com', role: 'User', status: 'Active' },
-          { id: 3, name: 'Bob Johnson', email: 'bob@example.com', role: 'Manager', status: 'Inactive' },
-          { id: 4, name: 'Alice Brown', email: 'alice@example.com', role: 'User', status: 'Active' },
-          { id: 5, name: 'Charlie Wilson', email: 'charlie@example.com', role: 'Admin', status: 'Active' },
-          { id: 6, name: 'Diana Davis', email: 'diana@example.com', role: 'User', status: 'Inactive' },
-          { id: 7, name: 'Edward Miller', email: 'edward@example.com', role: 'Manager', status: 'Active' },
-          { id: 8, name: 'Fiona Garcia', email: 'fiona@example.com', role: 'User', status: 'Active' },
-          { id: 9, name: 'George Martinez', email: 'george@example.com', role: 'Admin', status: 'Active' },
-          { id: 10, name: 'Helen Rodriguez', email: 'helen@example.com', role: 'User', status: 'Inactive' }
-        ];
-      case 'scatter':
-        return [
-          { x: 10, y: 20, name: 'Point 1' },
-          { x: 15, y: 25, name: 'Point 2' },
-          { x: 20, y: 15, name: 'Point 3' },
-          { x: 25, y: 30, name: 'Point 4' },
-          { x: 30, y: 22, name: 'Point 5' }
-        ];
-      case 'stacked':
-        return [
-          { name: 'Jan', value: 100, value1: 60, value2: 40 },
-          { name: 'Feb', value: 120, value1: 80, value2: 40 },
-          { name: 'Mar', value: 90, value1: 50, value2: 40 },
-          { name: 'Apr', value: 150, value1: 100, value2: 50 },
-          { name: 'May', value: 110, value1: 70, value2: 40 }
-        ];
-      case 'bar':
-      case 'line':
-      case 'area':
-        // Enhanced multi-series data for charts
-        return [
-          { 
-            name: 'Jan', 
-            sales: 120, 
-            revenue: 15000, 
-            profit: 8000,
-            category: 'Q1',
-            region: 'North'
-          },
-          { 
-            name: 'Feb', 
-            sales: 135, 
-            revenue: 16800, 
-            profit: 9200,
-            category: 'Q1',
-            region: 'North'
-          },
-          { 
-            name: 'Mar', 
-            sales: 110, 
-            revenue: 13800, 
-            profit: 7500,
-            category: 'Q1',
-            region: 'North'
-          },
-          { 
-            name: 'Apr', 
-            sales: 145, 
-            revenue: 18200, 
-            profit: 10500,
-            category: 'Q2',
-            region: 'South'
-          },
-          { 
-            name: 'May', 
-            sales: 160, 
-            revenue: 20000, 
-            profit: 12000,
-            category: 'Q2',
-            region: 'South'
-          },
-          { 
-            name: 'Jun', 
-            sales: 175, 
-            revenue: 22000, 
-            profit: 13500,
-            category: 'Q2',
-            region: 'South'
-          },
-          { 
-            name: 'Jul', 
-            sales: 140, 
-            revenue: 17500, 
-            profit: 9800,
-            category: 'Q3',
-            region: 'East'
-          },
-          { 
-            name: 'Aug', 
-            sales: 155, 
-            revenue: 19500, 
-            profit: 11500,
-            category: 'Q3',
-            region: 'East'
-          },
-          { 
-            name: 'Sep', 
-            sales: 130, 
-            revenue: 16200, 
-            profit: 8900,
-            category: 'Q3',
-            region: 'East'
-          },
-          { 
-            name: 'Oct', 
-            sales: 180, 
-            revenue: 22500, 
-            profit: 14000,
-            category: 'Q4',
-            region: 'West'
-          },
-          { 
-            name: 'Nov', 
-            sales: 165, 
-            revenue: 20800, 
-            profit: 12800,
-            category: 'Q4',
-            region: 'West'
-          },
-          { 
-            name: 'Dec', 
-            sales: 200, 
-            revenue: 25000, 
-            profit: 16000,
-            category: 'Q4',
-            region: 'West'
-          }
-        ];
-      case 'pie':
-      case 'donut':
-        return [
-          { name: 'Electronics', value: 35, category: 'Technology' },
-          { name: 'Clothing', value: 25, category: 'Fashion' },
-          { name: 'Books', value: 20, category: 'Education' },
-          { name: 'Home & Garden', value: 15, category: 'Lifestyle' },
-          { name: 'Sports', value: 5, category: 'Fitness' }
-        ];
-      default:
-        return [
-          { name: 'Jan', value: 100 },
-          { name: 'Feb', value: 120 },
-          { name: 'Mar', value: 90 },
-          { name: 'Apr', value: 150 },
-          { name: 'May', value: 110 }
-        ];
-    }
-  }
-
-  /**
    * Removes an item from the dashboard
    * 
    * Removes the specified item from the dashboard state and clears
@@ -1990,6 +1811,9 @@ export class ShellComponent implements OnInit, OnDestroy {
    * @param item - The item to remove
    */
   removeItem(item: any) {
+    // Remove data binding for this widget
+    this.dashboardState.removeDataBindingFromWidget(item.id);
+    
     this.dashboardState.removeItemById(item.id);
     if (this.selectedItem === item) {
       this.selectedItem = null;
@@ -2315,67 +2139,75 @@ export class ShellComponent implements OnInit, OnDestroy {
    * @param enableRealTime - Whether to enable real-time data updates
    */
   createNewBinding(dataSourceType: string, dataSourceId: string, xAxisField: string, yAxisField: string, enableRealTime: boolean): void {
-    if (!this.selectedItem || !dataSourceId || !xAxisField || !yAxisField) {
+    if (!this.selectedItem || !dataSourceId) {
       console.error('Missing required fields for data binding');
       return;
     }
 
     try {
-      // Parse multiple Y-axis fields
-      const yAxisFields = yAxisField.split(',').map(f => f.trim()).filter(f => f.length > 0);
+      const widgetType = this.selectedItem['type'];
       
-      // Determine if this is a multi-series chart
-      const isMultiSeries = yAxisFields.length > 1 || this.selectedItem['type'] === 'stacked';
-      const chartType = this.selectedItem['type'];
-      
-      const bindingConfig = {
-        dataMapping: {
-          xAxis: xAxisField,
-          yAxis: yAxisField, // Keep original string for backward compatibility
-          yAxisFields: yAxisFields, // Add parsed array for easier access
-          series: this.selectedItem['seriesField'] || '',
-          labels: '',
-          value: '',
-          columns: [],
-          isMultiSeries: isMultiSeries,
-          chartType: chartType
-        },
-        realTime: {
-          enabled: enableRealTime,
-          type: 'polling' as 'websocket' | 'sse' | 'polling',
-          config: {}
-        },
-        transformation: {
-          type: 'none' as 'none' | 'filter' | 'map' | 'aggregate' | 'custom',
-          config: {}
-        },
-        chartOptions: {
-          enableMultiSeries: isMultiSeries,
-          showLegend: isMultiSeries,
-          enableSeriesGrouping: isMultiSeries,
-          stackSeries: chartType === 'stacked' || chartType === 'area',
-          enableDataLabels: false,
-          enableTooltips: true,
-          enableZoom: ['line', 'area', 'scatter'].includes(chartType),
-          enableDrillDown: false
-        }
+      // Prepare data source configuration
+      let dataSourceConfig: any = {
+        type: dataSourceType,
+        id: dataSourceId
       };
+
+      // Add stored query information if it's a database connection with stored query
+      if (dataSourceType === 'database' && this.selectedStoredQuery) {
+        dataSourceConfig.storedQueryId = this.selectedStoredQuery;
+        dataSourceConfig.queryType = 'stored';
+      } else if (dataSourceType === 'database') {
+        dataSourceConfig.queryType = 'executed';
+      }
+      
+      // Create widget-specific binding configuration
+      const bindingConfig = this.createWidgetSpecificBindingConfig(
+        widgetType, 
+        xAxisField, 
+        yAxisField
+      );
+
 
       const bindingId = this.createDataBinding(
         this.selectedItem['id'],
         dataSourceType,
         dataSourceId,
-        bindingConfig
+        {
+          ...bindingConfig,
+          dataSource: dataSourceConfig
+        }
       );
 
-      console.log('New data binding created successfully:', bindingId);
+      // Save data binding inside the widget object
+      const dataBinding: any = {
+        id: bindingId,
+        dataSourceType: dataSourceType,
+        dataSourceId: dataSourceId,
+        bindingConfig: {
+          ...bindingConfig,
+          dataSource: dataSourceConfig
+        },
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      };
+      
+      // Store data binding inside the widget
+      this.selectedItem['dataBinding'] = dataBinding;
+      
+      // Update the widget in dashboard state
+      this.dashboardState.updateItem(this.selectedItem);
+
+      console.log('New data binding created and saved to localStorage:', bindingId);
       console.log('Binding configuration:', bindingConfig);
       
       // Fetch real data and update the widget
-      this.updateWidgetDataFromBinding(bindingId, isMultiSeries);
-      
-      // Show success message to user
-      this.showBindingSuccessMessage(bindingId, isMultiSeries);
+      //this.updateWidgetDataFromBinding(bindingId, isMultiSeries);
+
+
+      /* update data key with current data single records in dashboard state */
+      this.updateDataKeyWithCurrentData();
       
       // Clear the form after successful binding
       this.clearBindingForm();
@@ -2384,6 +2216,154 @@ export class ShellComponent implements OnInit, OnDestroy {
       console.error('Failed to create new data binding:', error);
       this.showBindingErrorMessage(error);
     }
+  }
+
+
+  /* update data key with current data single records in dashboard state */
+  private updateDataKeyWithCurrentData(): void {
+    const dashboardState = localStorage.getItem('dashboard_state_v1');
+    const arrItems = JSON.parse(dashboardState || '{}');
+    console.log('arrItems', arrItems);
+    const index = arrItems['items'].findIndex((i: any) => (i as any).id === (this.selectedItem as any).id);
+    if (index !== -1) {
+      arrItems['items'][index]['data'] = [this.dataSourcePreview.sampleData[0]];
+      if(this.selectedItem){
+        this.selectedItem['data'] = [this.dataSourcePreview.sampleData[0]];
+      }
+    }
+    console.log('arrItems', index, arrItems);
+    localStorage.setItem('dashboard_state_v1', JSON.stringify({item: arrItems['items']}));
+  }
+  
+
+  /**
+   * Creates widget-specific binding configuration
+   * @param widgetType - The type of widget
+   * @param xAxisField - The X-axis field
+   * @param yAxisField - The Y-axis field
+   * @param yAxisFields - Parsed Y-axis fields array
+   * @param isMultiSeries - Whether this is multi-series
+   * @returns Widget-specific binding configuration
+   */
+  private createWidgetSpecificBindingConfig(
+    widgetType: string, 
+    xAxisField: string, 
+    yAxisField: string,
+  ): any {
+    const baseConfig = {
+      realTime: {
+        enabled: this.newBindingUpdateFrequency !== 'manual',
+        type: 'polling' as 'websocket' | 'sse' | 'polling',
+        config: {}
+      },
+      transformation: {
+        type: 'none' as 'none' | 'filter' | 'map' | 'aggregate' | 'custom',
+        config: {}
+      }
+    };
+
+    switch (widgetType) {
+      case 'bar':
+      case 'line':
+      case 'area':
+      case 'scatter':
+      case 'stacked':
+      case 'pie':
+      case 'donut':
+        return {
+          ...baseConfig,
+          dataMapping: {
+            xAxis: xAxisField,
+            yAxis: yAxisField,
+            chartType: widgetType
+          },
+          chartOptions: {
+            stackSeries: widgetType === 'stacked' || widgetType === 'area',
+            enableDataLabels: false,
+            enableTooltips: true,
+            enableZoom: ['line', 'area', 'scatter'].includes(widgetType),
+            enableDrillDown: false
+          }
+        };
+
+      case 'kpi':
+      case 'gauge':
+      case 'progress':
+        return {
+          ...baseConfig,
+          dataMapping: {
+            value: yAxisField,
+            valueField: yAxisField,
+            displayField: yAxisField,
+            columns: [yAxisField],
+            widgetType: widgetType
+          }
+        };
+
+      case 'table':
+        return {
+          ...baseConfig,
+          dataMapping: {
+            columns: this.selectedTableFields,
+            displayFields: this.selectedTableFields,
+            tableFields: this.selectedTableFields,
+            widgetType: widgetType
+          }
+        };
+
+      case 'filter':
+        return {
+          ...baseConfig,
+          dataMapping: {
+            filterField: xAxisField,
+            filterColumn: xAxisField,
+            filterValue: xAxisField,
+            columns: [xAxisField],
+            widgetType: widgetType
+          }
+        };
+
+      default:
+        return {
+          ...baseConfig,
+          dataMapping: {
+            columns: [],
+            widgetType: widgetType
+          }
+        };
+    }
+  }
+
+  /**
+   * Clears dummy/sample data from a widget before applying live data
+   * 
+   * @param widget - The widget to clear dummy data from
+   */
+  private clearDummyDataFromWidget(widget: any): void {
+    if (!widget) return;
+    
+    console.log('Clearing dummy data from widget:', widget['id']);
+    
+    // Clear any existing sample/dummy data
+    if (widget['data']) {
+      // Check if this is sample data (has sampleData property or is from widget factory)
+      if (widget['data'].isSampleData || widget['data'].isDummyData) {
+        console.log('Removing sample data from widget');
+        widget['data'] = null;
+      }
+    }
+    
+    // Clear any cached sample data
+    if (widget['sampleData']) {
+      delete widget['sampleData'];
+    }
+    
+    // Clear any dummy binding data
+    if (widget['bindingData'] && !widget['bindingData'].isLiveData) {
+      delete widget['bindingData'];
+    }
+    
+    console.log('Dummy data cleared from widget');
   }
 
   /**
@@ -2395,7 +2375,7 @@ export class ShellComponent implements OnInit, OnDestroy {
    * @param bindingId - The ID of the binding to fetch data from
    * @param isMultiSeries - Whether this is a multi-series binding
    */
-  private updateWidgetDataFromBinding(bindingId: string, isMultiSeries: boolean): void {
+  private updateWidgetDataFromBinding(bindingId: string, isMultiSeries: boolean, targetWidget?: any): void {
     try {
       const binding = this.widgetDataBindingService.getBinding(bindingId);
       if (!binding || !binding.isActive) {
@@ -2403,47 +2383,55 @@ export class ShellComponent implements OnInit, OnDestroy {
         return;
       }
 
+      // Use target widget or selected item
+      const widget = targetWidget || this.selectedItem;
+      if (!widget) {
+        console.log('No widget available to update');
+        return;
+      }
+
       // Fetch data based on the binding type
       this.fetchDataForBinding(binding).then(data => {
-        if (data && this.selectedItem) {
-          console.log('Fetched data for binding:', data);
+        if (data && widget) {
+          console.log('Fetched live data for binding:', data);
+          
+          // Clear any existing dummy/sample data
+          this.clearDummyDataFromWidget(widget);
           
           // Transform data based on widget type and binding configuration
-          const transformedData = this.transformDataForWidget(data, binding, this.selectedItem['type']);
+          const transformedData = this.transformDataForWidget(data, binding, widget['type']);
           
-          // Update the widget with real data
-          this.selectedItem['data'] = transformedData;
-          this.selectedItem['bindingData'] = {
-            bindingId: bindingId,
-            lastUpdate: new Date(),
-            dataSource: binding.dataSourceType,
-            dataSourceId: binding.dataSourceId,
-            dataMapping: binding.bindingConfig.dataMapping
-          };
-          
-          // Update the widget with real data
-          this.selectedItem['data'] = transformedData;
-          this.selectedItem['bindingData'] = {
+          // Update the widget with live data
+          widget['data'] = transformedData;
+          widget['bindingData'] = {
             bindingId: bindingId,
             lastUpdate: new Date(),
             dataSource: binding.dataSourceType,
             dataSourceId: binding.dataSourceId,
             dataMapping: binding.bindingConfig.dataMapping,
-            isMultiSeries: isMultiSeries // Use the local variable we determined earlier
+            isMultiSeries: isMultiSeries,
+            isLiveData: true // Mark as live data
           };
           
+          // Update data binding in widget
+          this.dashboardState.updateDataBindingInWidget(widget['id'], {
+            bindingConfig: binding.bindingConfig,
+            updatedAt: new Date()
+          });
+          
           // Force widget to re-render by updating the dashboard state
-          this.dashboardState.updateItem(this.selectedItem);
+          this.dashboardState.updateItem(widget);
           
           // Trigger change detection and force re-render
           this.forceWidgetRerender();
           
-          console.log('Widget data updated with real data:', transformedData);
-          console.log('Updated widget item:', this.selectedItem);
-          console.log('Widget should now display the new data');
+          console.log('Widget data updated with live data:', transformedData);
+          console.log('Dummy data cleared, live data applied for widget:', widget['id']);
         }
       }).catch(error => {
-        console.error('Failed to fetch data for binding:', error);
+        console.error('Failed to fetch live data for binding:', error);
+        // Show error message to user
+        this.showBindingErrorMessage(error);
       });
       
     } catch (error) {
@@ -2906,8 +2894,7 @@ export class ShellComponent implements OnInit, OnDestroy {
         case 'database':
           // Fetch data from database
           console.log('Fetching data from database:', binding.dataSourceId);
-          // This would need to be implemented in the database service
-          return this.getSampleDataForWidget(this.selectedItem?.['type'] || 'bar');
+          return await this.fetchRealDatabaseData(binding);
           
         case 'file':
           // Get data from uploaded file
@@ -2944,7 +2931,92 @@ export class ShellComponent implements OnInit, OnDestroy {
    * @returns Sample data appropriate for the widget type
    */
   private getSampleDataForWidget(widgetType: string): any {
-    return this.widgetFactory.getSampleData(widgetType);
+    const sampleData = this.widgetFactory.getSampleData(widgetType);
+    
+    // Mark sample data so we can identify it later
+    if (sampleData && typeof sampleData === 'object') {
+      sampleData.isSampleData = true;
+      sampleData.isDummyData = true;
+    }
+    
+    return sampleData;
+  }
+
+  /**
+   * Fetches real data from a database binding
+   * 
+   * Executes the actual database query based on the binding configuration
+   * and returns live data from the database connection.
+   * 
+   * @param binding - The data binding containing database connection and query info
+   * @returns Promise that resolves to live data from the database
+   */
+  private async fetchRealDatabaseData(binding: WidgetDataBinding): Promise<any> {
+    try {
+      console.log('Fetching real database data for binding:', binding.id);
+      
+      // Get the database connection
+      const connections = await this.databaseService.getConnections().toPromise();
+      const connection = connections?.find(conn => conn.id === binding.dataSourceId);
+      
+      if (!connection) {
+        console.error('Database connection not found:', binding.dataSourceId);
+        throw new Error('Database connection not found');
+      }
+
+      // Determine the query to execute based on binding configuration
+      let query: string;
+      
+      // Check if this binding has stored query information
+      const storedQueryId = (binding as any).storedQueryId || (binding as any).dataSource?.storedQueryId;
+      
+      if (storedQueryId) {
+        // Use stored query
+        const storedQueries = await this.databaseService.getExecutedQueries(connection.id).toPromise();
+        const storedQuery = storedQueries?.find(q => q.id === storedQueryId);
+        
+        if (!storedQuery) {
+          console.error('Stored query not found:', storedQueryId);
+          throw new Error('Stored query not found');
+        }
+        
+        query = storedQuery.query;
+        console.log('Using stored query:', storedQuery.name);
+      } else {
+        // Use executed query or create a basic query
+        const executedQueries = await this.databaseService.getExecutedQueries(connection.id).toPromise();
+        const executedQuery = executedQueries?.find(q => q.id === binding.dataSourceId);
+        
+        if (executedQuery) {
+          query = executedQuery.query;
+          console.log('Using executed query:', executedQuery.name);
+        } else {
+          // Fallback to a basic SELECT query
+          query = 'SELECT * FROM (SELECT 1 as id, \'Sample Data\' as name, 100 as value) as sample_table LIMIT 100';
+          console.log('Using fallback query');
+        }
+      }
+
+      // Execute the query
+      if (!connection.id) {
+        throw new Error('Database connection ID is missing');
+      }
+      const result = await this.databaseService.executeQuery(connection.id, query).toPromise();
+      
+      if (result?.success && result.data) {
+        console.log('Successfully fetched live database data:', result.data.length, 'records');
+        return result.data;
+      } else {
+        console.error('Failed to execute database query:', result?.error);
+        throw new Error(result?.error || 'Failed to execute database query');
+      }
+      
+    } catch (error) {
+      console.error('Error fetching real database data:', error);
+      // Fallback to sample data if database fetch fails
+      console.log('Falling back to sample data due to database error');
+      return this.getSampleDataForWidget(this.selectedItem?.['type'] || 'bar');
+    }
   }
 
   /**
@@ -3344,6 +3416,16 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   selectItem(item: any) {
     this.selectedItem = item;
+    //bring the value of yAxisField to selectedYAxisFields
+    this.loadSelectedItemYAxisFields();
+  }
+
+  /* when select item assign the value to selectedYAxisFields */
+  loadSelectedItemYAxisFields(): void {
+    this.selectedYAxisFields = [];
+    if(this.selectedItem!['properties']['yAxisField'] && this.selectedItem!['properties']['yAxisField'].includes(', ')){
+      this.selectedYAxisFields = this.selectedItem!['properties']['yAxisField'].split(', ');
+    }
   }
 
   // Load preview data into items that are charts
@@ -3356,13 +3438,6 @@ export class ShellComponent implements OnInit, OnDestroy {
     });
   }
 
-  // Check if we can create a new binding
-  canCreateBinding(): boolean {
-    return !!(this.newBindingType && 
-              this.newBindingSource && 
-              this.selectedYAxisFields.length > 0 && 
-              this.selectedXAxisFields.length > 0);
-  }
 
   /**
    * Validates the multi-series binding form
@@ -3384,11 +3459,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     if (!this.newBindingSource) {
       errors.push('Data source is required');
     }
-    
-    // Check X-axis fields
-    if (this.selectedXAxisFields.length === 0) {
-      errors.push('At least one X-axis field is required');
-    }
+
     
     // Check Y-axis fields
     if (this.selectedYAxisFields.length === 0) {
@@ -3424,22 +3495,6 @@ export class ShellComponent implements OnInit, OnDestroy {
     return validation.isValid;
   }
 
-  /**
-   * Shows a success message when data binding is created successfully
-   * 
-   * @param bindingId - The ID of the created binding
-   * @param isMultiSeries - Whether this is a multi-series binding
-   */
-  private showBindingSuccessMessage(bindingId: string, isMultiSeries: boolean): void {
-    const message = isMultiSeries 
-      ? `Multi-series data binding created successfully! (ID: ${bindingId})`
-      : `Data binding created successfully! (ID: ${bindingId})`;
-    
-    console.log('✅ ' + message);
-    
-    // In a real implementation, you'd show this to the user via a toast notification
-    // For now, we'll just log it to the console
-  }
 
   /**
    * Shows an error message when data binding creation fails
@@ -3486,43 +3541,25 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
   }
 
-    /**
-   * Adds an X-Axis field to the selected fields list
-   * 
-   * Adds the currently selected X-axis field to the selectedXAxisFields array
-   * and clears the dropdown selection.
-   */
-  addXAxisField(): void {
-    if (!this.newBindingXAxis || this.newBindingXAxis.trim() === '') return;
-    
-    const field = this.newBindingXAxis.trim();
-    
-    // Check if field is already selected
-    if (this.selectedXAxisFields.includes(field)) {
-      console.warn('X-Axis field already selected:', field);
-      return;
-    }
-    
-    // Add field to selected array
-    this.selectedXAxisFields.push(field);
-    
-    // Clear the dropdown selection
-    this.newBindingXAxis = '';
-    
-    console.log('Added X-Axis field:', field, 'Total:', this.selectedXAxisFields.length);
+
+  /* X-Axis field management */
+  getColumns(): any[] {
+    const firstRow = this.selectedItem!['data'][0];
+    return Object.keys(firstRow).map(key => key);
   }
 
-  /**
-   * Removes an X-Axis field from the selected fields list
-   * 
-   * @param index - The index of the field to remove
-   */
-  removeXAxisField(index: number): void {
-    if (index < 0 || index >= this.selectedXAxisFields.length) return;
-    
-    const removedField = this.selectedXAxisFields.splice(index, 1)[0];
-    console.log('Removed X-Axis field:', removedField, 'Total:', this.selectedXAxisFields.length);
+  /* String columns */
+  getStringColumns(): any[] {
+    const firstRow = this.selectedItem!['data'][0];
+    return Object.keys(firstRow).map(key => key).filter(key => typeof firstRow[key] === 'string');
   }
+
+  /* Number columns */
+  getNumberColumns(): any[] {
+    const firstRow = this.selectedItem!['data'][0];
+    return Object.keys(firstRow).map(key => key).filter(key => typeof firstRow[key] === 'number');
+  }
+
 
 
   /**
@@ -3531,14 +3568,16 @@ export class ShellComponent implements OnInit, OnDestroy {
    * Adds the currently selected Y-axis field to the selectedYAxisFields array
    * and clears the dropdown selection. Enforces maximum limit.
    */
+  yAxisField: string = '';
   addYAxisField(): void {
-    if (!this.newBindingYAxis || this.newBindingYAxis.trim() === '') return;
+    const field = this.newBindingYAxis;
+    if (!field || field.trim() === '') return;
     
-    const field = this.newBindingYAxis.trim();
+    const trimmedField = field.trim();
     
     // Check if field is already selected
-    if (this.selectedYAxisFields.includes(field)) {
-      console.warn('Y-Axis field already selected:', field);
+    if (this.selectedYAxisFields.includes(trimmedField)) {
+      console.warn('Y-Axis field already selected:', trimmedField);
       return;
     }
     
@@ -3549,12 +3588,17 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
     
     // Add field to selected array
-    this.selectedYAxisFields.push(field);
+    this.selectedYAxisFields.push(trimmedField);
     
     // Clear the dropdown selection
     this.newBindingYAxis = '';
     
-    console.log('Added Y-Axis field:', field, 'Total:', this.selectedYAxisFields.length);
+    this.selectedItem!['properties']['yAxisField'] = this.selectedYAxisFields.join(', ');
+
+    console.log('Added Y-Axis field:', trimmedField, 'Total:', this.selectedYAxisFields.length, this.selectedYAxisFields);
+    
+    // Update the binding form
+    this.updateYAxisFormFromSelectedFields();
   }
 
   /**
@@ -3567,6 +3611,40 @@ export class ShellComponent implements OnInit, OnDestroy {
     
     const removedField = this.selectedYAxisFields.splice(index, 1)[0];
     console.log('Removed Y-Axis field:', removedField, 'Total:', this.selectedYAxisFields.length);
+
+
+    this.updateYAxisFormFromSelectedFields();
+  }
+
+  /**
+   * Checks if a Y-axis field is already selected
+   * @param field - The field to check
+   * @returns True if the field is already selected
+   */
+  isYAxisFieldSelected(field: string): boolean {
+    if (!field) return false;
+    
+    const trimmedField = field.trim();
+    return this.selectedYAxisFields.includes(trimmedField);
+  }
+
+  /* update Y-Axis fields when add Y Axis Field */
+  updateYAxisFormFromSelectedFields(): void {
+    this.selectedItem!['properties']['yAxisField'] = this.selectedYAxisFields.join(', ');
+    this.dashboardState.updateItem(this.selectedItem!);
+  }
+
+  /* when KPI Widget Value Field is changed */
+  addValueField(): void {
+    this.selectedItem!['valueField'] = this.selectedItem!['valueField'];
+    this.dashboardState.updateItem(this.selectedItem!);
+  }
+
+  /* when KPI Widget Diff Field is changed */
+  arrFormulaType: string[] = ['sum', 'average', 'count', 'min', 'max'];
+  addFormulaType(): void {
+    this.selectedItem!['formulaType'] = this.selectedItem!['formulaType'];
+    this.dashboardState.updateItem(this.selectedItem!);
   }
   
 
@@ -3580,69 +3658,10 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.selectedLegendFields.splice(index, 1);
   }
 
-  addMultiplesField(field: string): void {
-    if (field && !this.selectedMultiplesFields.includes(field)) {
-      this.selectedMultiplesFields.push(field);
-    }
-  }
-
-  removeMultiplesField(index: number): void {
-    this.selectedMultiplesFields.splice(index, 1);
-  }
-
-  addTooltipField(field: string): void {
-    if (field && !this.selectedTooltipFields.includes(field)) {
-      this.selectedTooltipFields.push(field);
-    }
-  }
-
-  removeTooltipField(index: number): void {
-    this.selectedTooltipFields.splice(index, 1);
-  }
-
-  /**
-   * Clears all selected Y-axis fields
-   * 
-   * Resets the Y-axis field selection and updates the binding form.
-   */
-  clearYAxisFields(): void {
-    this.selectedYAxisFields = [];
-    this.updateBindingFormFromSelectedFields();
-    console.log('Cleared all Y-axis fields');
-  }
 
 
-  /**
-   * Updates the binding form string from selected fields
-   * 
-   * Converts the selected Y-axis fields array to a comma-separated string
-   * for the binding form input.
-   */
-  private updateBindingFormFromSelectedFields(): void {
-    this.newBindingYAxis = this.selectedYAxisFields.join(', ');
-  }
+
   
-
-  /**
-   * Updates the selected fields from the binding form string
-   * 
-   * Parses the comma-separated Y-axis string and updates the selected fields array.
-   * Called when the form input changes.
-   */
-  private updateSelectedFieldsFromBindingForm(): void {
-    if (!this.newBindingYAxis || this.newBindingYAxis.trim() === '') {
-      this.selectedYAxisFields = [];
-      return;
-    }
-    
-    const fields = this.newBindingYAxis
-      .split(',')
-      .map(f => f.trim())
-      .filter(f => f.length > 0);
-    
-    this.selectedYAxisFields = fields;
-    console.log('Updated selected Y-axis fields from form:', this.selectedYAxisFields);
-  }
   
 
   /**
@@ -3677,40 +3696,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     return this.selectedYAxisFields.length;
   }
 
-  /**
-   * Checks if multi-series mode should be enabled
-   * 
-   * Automatically enables multi-series mode when multiple Y-axis fields
-   * are selected or when the chart type supports it.
-   * 
-   * @returns True if multi-series mode should be enabled
-   */
-  shouldEnableMultiSeriesMode(): boolean {
-    const chartType = this.selectedItem?.['type'];
-    const hasMultipleFields = this.selectedYAxisFields.length > 1;
-    const supportsMultiSeries = ['bar', 'line', 'area', 'scatter', 'stacked'].includes(chartType || '');
-    
-    return hasMultipleFields || (supportsMultiSeries && this.selectedYAxisFields.length > 0);
-  }
 
-  /**
-   * Checks if multi-series mode should be enabled
-   * 
-   * Automatically enables multi-series mode when multiple Y-axis fields
-   * are selected or when the chart type supports it.
-   * 
-   * @returns True if multi-series mode should be enabled
-   */
-  onYAxisFieldChange(): void {
-    this.updateSelectedFieldsFromBindingForm();
-    
-    // Auto-enable multi-series mode if appropriate
-    this.enableMultiSeriesMode = this.shouldEnableMultiSeriesMode();
-    
-    console.log('Y-axis field changed:', this.newBindingYAxis);
-    console.log('Selected fields:', this.selectedYAxisFields);
-    console.log('Multi-series mode:', this.enableMultiSeriesMode);
-  }
 
   /**
    * Gets available fields that can be added as Y-axis fields
@@ -3728,10 +3714,9 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   // Create new binding with selected fields
   createNewBindingWithFields(): void {
-    if (!this.canCreateBinding()) return;
-    
+
     // Prepare X-axis fields (join multiple fields with comma)
-    const xAxisFields = this.selectedXAxisFields.join(', ');
+    const xAxisFields = this.selectedItem!['xAxisField'] || '';
     
     // Prepare Y-axis fields (join multiple fields with comma)
     const yAxisFields = this.selectedYAxisFields.join(', ');
@@ -3739,7 +3724,6 @@ export class ShellComponent implements OnInit, OnDestroy {
     console.log('Creating new binding with multiple fields:', {
       type: this.newBindingType,
       source: this.newBindingSource,
-      xAxisFields: this.selectedXAxisFields,
       yAxisFields: this.selectedYAxisFields,
       xAxis: xAxisFields,
       yAxis: yAxisFields,
@@ -3771,7 +3755,6 @@ export class ShellComponent implements OnInit, OnDestroy {
    */
   private clearBindingForm(): void {
     // Clear selected field arrays
-    this.selectedXAxisFields = [];
     this.selectedYAxisFields = [];
     
     // Clear dropdown selections
@@ -3989,7 +3972,6 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   // Reset binding form
   resetBindingForm(): void {
-    this.selectedXAxisFields = [];
     this.selectedYAxisFields = [];
     this.selectedLegendFields = [];
     this.selectedMultiplesFields = [];
@@ -4003,12 +3985,144 @@ export class ShellComponent implements OnInit, OnDestroy {
   // Update available fields when data source changes
   updateAvailableFields(): void {
     if (this.newBindingSource && this.dataSourcePreview) {
-      this.availableFields = this.dataSourcePreview.columns?.map((col: any) => col.name) || [];
-      console.log('Updated available fields:', this.availableFields);
+      const allFields = this.dataSourcePreview.columns?.map((col: any) => col.name) || [];
+      // Filter fields based on selected widget type
+      this.availableFields = allFields;
+      console.log('Updated available fields for widget type:', this.selectedItem?.['type'], this.availableFields);
     } else {
       this.availableFields = [];
       console.log('No data source or preview, cleared available fields');
     }
+  }
+
+
+
+  /**
+   * Filter fields that are likely numerical
+   * @param fields - Array of field names
+   * @returns Fields that appear to be numerical
+   */
+  private filterNumericalFields(fields: string[]): string[] {
+    const numericalKeywords = [
+      'count', 'sum', 'total', 'amount', 'value', 'price', 'cost', 'revenue',
+      'sales', 'profit', 'loss', 'score', 'rating', 'percentage', 'percent',
+      'rate', 'ratio', 'number', 'quantity', 'qty', 'volume', 'weight',
+      'size', 'length', 'width', 'height', 'age', 'year', 'month', 'day',
+      'hour', 'minute', 'second', 'duration', 'time', 'distance', 'speed'
+    ];
+
+    return fields.filter(field => {
+      const lowerField = field.toLowerCase();
+      return numericalKeywords.some(keyword => lowerField.includes(keyword)) ||
+             /^\d/.test(field) || // Starts with number
+             /_id$/.test(lowerField) || // Ends with _id
+             /^id$/.test(lowerField); // Just "id"
+    });
+  }
+
+  /**
+   * Filter fields that are likely categorical
+   * @param fields - Array of field names
+   * @returns Fields that appear to be categorical
+   */
+  private filterCategoricalFields(fields: string[]): string[] {
+    const categoricalKeywords = [
+      'name', 'title', 'label', 'category', 'type', 'status', 'state',
+      'region', 'country', 'city', 'department', 'team', 'group',
+      'class', 'level', 'grade', 'rank', 'priority', 'severity',
+      'color', 'size', 'brand', 'model', 'version', 'language',
+      'gender', 'age_group', 'segment', 'channel', 'source'
+    ];
+
+    return fields.filter(field => {
+      const lowerField = field.toLowerCase();
+      return categoricalKeywords.some(keyword => lowerField.includes(keyword)) ||
+             /^[a-zA-Z]/.test(field); // Starts with letter
+    });
+  }
+
+  /**
+   * Get display name for widget type
+   * @param widgetType - The widget type
+   * @returns Human-readable widget type name
+   */
+  getWidgetTypeDisplayName(widgetType: string): string {
+    const typeNames: { [key: string]: string } = {
+      'bar': 'Bar Chart',
+      'line': 'Line Chart',
+      'pie': 'Pie Chart',
+      'donut': 'Donut Chart',
+      'area': 'Area Chart',
+      'scatter': 'Scatter Plot',
+      'stacked': 'Stacked Chart',
+      'kpi': 'KPI Widget',
+      'table': 'Table Widget',
+      'gauge': 'Gauge Widget',
+      'progress': 'Progress Widget',
+      'heatmap': 'Heatmap Widget',
+      'filter': 'Filter Widget'
+    };
+    return typeNames[widgetType] || widgetType.toUpperCase();
+  }
+
+  /**
+   * Get field description for widget type
+   * @param widgetType - The widget type
+   * @returns Description of what fields work best for this widget
+   */
+  getWidgetFieldDescription(widgetType: string): string {
+    const descriptions: { [key: string]: string } = {
+      'kpi': 'Numerical fields work best for displaying key metrics.',
+      'gauge': 'Numerical fields are ideal for gauge measurements.',
+      'progress': 'Numerical fields (0-100) work best for progress indicators.',
+      'filter': 'Categorical fields are perfect for filter options.',
+      'table': 'All field types can be displayed in tables.',
+      'bar': 'Any field type can be used for bar charts.',
+      'line': 'Any field type can be used for line charts.',
+      'pie': 'Categorical fields for labels, numerical for values.',
+      'donut': 'Categorical fields for labels, numerical for values.',
+      'area': 'Any field type can be used for area charts.',
+      'scatter': 'Any field type can be used for scatter plots.',
+      'stacked': 'Any field type can be used for stacked charts.',
+      'heatmap': 'Any field type can be used for heatmaps.'
+    };
+    return descriptions[widgetType] || '';
+  }
+
+  /**
+   * Handle executed query selection change
+   */
+  onExecutedQueryChange(): void {
+    if (this.selectedExecutedQuery) {
+      const query = this.availableExecutedQueries.find(q => q.id === this.selectedExecutedQuery);
+      if (query) {
+        this.useExecutedQuery(query);
+      }
+    }
+  }
+
+  /**
+   * Toggle table field selection
+   * @param field - The field to toggle
+   * @param event - The checkbox change event
+   */
+  toggleTableField(field: string, event: any): void {
+    if (!this.selectedTableFields) {
+      this.selectedTableFields = [];
+    }
+    
+    if (event.target.checked) {
+      if (!this.selectedTableFields.includes(field)) {
+        this.selectedTableFields.push(field);
+      }
+    } else {
+      const index = this.selectedTableFields.indexOf(field);
+      if (index > -1) {
+        this.selectedTableFields.splice(index, 1);
+      }
+    }
+    
+    this.validateBindingForm();
   }
 
   // Power BI Style Methods
@@ -4368,7 +4482,6 @@ export class ShellComponent implements OnInit, OnDestroy {
       this.newBindingDataLimit = savedBindings.dataLimit || '100';
       
       // Restore selected fields
-      this.selectedXAxisFields = savedBindings.selectedXAxis || [];
       this.selectedYAxisFields = savedBindings.selectedYAxis || [];
       this.selectedLegendFields = savedBindings.selectedLegend || [];
       this.selectedMultiplesFields = savedBindings.selectedMultiples || [];
@@ -4474,7 +4587,6 @@ export class ShellComponent implements OnInit, OnDestroy {
       yAxis: this.newBindingYAxis,
       updateFrequency: this.newBindingUpdateFrequency,
       dataLimit: this.newBindingDataLimit,
-      selectedXAxis: this.selectedXAxisFields,
       selectedYAxis: this.selectedYAxisFields,
       selectedLegend: this.selectedLegendFields,
       selectedMultiples: this.selectedMultiplesFields,
@@ -4501,6 +4613,9 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.newBindingYAxis = '';
     this.availableDataSources = [];
     this.availableFields = [];
+    this.selectedStoredQuery = '';
+    this.availableStoredQueries = [];
+    this.availableExecutedQueries = [];
     
     if (this.newBindingType) {
       this.loadAvailableDataSources();
@@ -4515,13 +4630,21 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.newBindingXAxis = '';
     this.newBindingYAxis = '';
     this.availableFields = [];
+    this.selectedStoredQuery = '';
+    this.availableStoredQueries = [];
+    
+    // Clear dummy data from selected widget when switching to live data source
+    if (this.selectedItem && this.newBindingType !== 'computed') {
+      this.clearDummyDataFromWidget(this.selectedItem);
+      console.log('Cleared dummy data when switching to live data source');
+    }
     
     if (this.newBindingSource) {
       this.loadAvailableFields();
       
-      // If it's a database connection, also load executed queries
+      // If it's a database connection, also load executed queries and stored queries
       if (this.newBindingType === 'database') {
-        this.loadExecutedQueries(this.newBindingSource);
+        this.loadStoredQueries(this.newBindingSource);
       }
     }
   }
@@ -4531,26 +4654,92 @@ export class ShellComponent implements OnInit, OnDestroy {
     console.log('Chart type changed to:', this.selectedItem?.['chartType']);
   }
 
+
   /**
-   * Load executed queries for a specific database connection
+   * Load stored queries for the selected database connection
+   * @param connectionId - The database connection ID
    */
-  loadExecutedQueries(connectionId: string): void {
+  loadStoredQueries(connectionId: string): void {
     try {
       if (this.newBindingType === 'database' && connectionId) {
+        // Use the existing getExecutedQueries method that matches your backend API
         this.databaseService.getExecutedQueries(connectionId).subscribe({
           next: (queries) => {
-            this.availableExecutedQueries = queries;
-            console.log('Loaded executed queries:', queries);
+            this.availableStoredQueries = queries;
+            console.log('Loaded stored queries:', queries);
           },
           error: (error) => {
-            console.error('Error loading executed queries:', error);
-            this.availableExecutedQueries = [];
+            console.error('Error loading stored queries:', error);
+            this.availableStoredQueries = [];
           }
         });
       }
     } catch (error) {
-      console.error('Error loading executed queries:', error);
-      this.availableExecutedQueries = [];
+      console.error('Error loading stored queries:', error);
+      this.availableStoredQueries = [];
+    }
+  }
+
+  /**
+   * Handle stored query selection change
+   */
+  onStoredQueryChange(): void {
+    this.availableFields = [];
+    console.log('Selected stored query:', this.selectedStoredQuery);
+    if (this.selectedStoredQuery) {
+      this.loadFieldsFromExecutedQuery();
+    }
+  }
+
+  /**
+   * Load fields from the selected stored query
+   * @param queryId - The stored query ID
+   */
+  loadFieldsFromExecutedQuery(): void {
+    try {
+      const query = this.availableStoredQueries.find(q => q.id == this.selectedStoredQuery);
+      if (this.selectedStoredQuery && this.newBindingSource) {
+        // Execute the stored query to get field information using existing method
+        this.databaseService.executeQuery(this.newBindingSource, query.query).subscribe({
+          next: (result) => {
+            if (result.success && result.data && result.data.length > 0) {
+              // Extract column names from the first row and filter by widget type
+              const allFields = Object.keys(result.data[0]);
+              this.availableFields = allFields;
+              console.log('Database connection ID:', this.newBindingSource);
+              console.log('Loaded fields from stored query for widget type:', this.selectedItem?.['type'], this.availableFields);
+              
+              // Initialize dataSourcePreview if it's null
+              if (!this.dataSourcePreview) {
+                this.dataSourcePreview = {
+                  type: 'database',
+                  totalRows: result.data.length,
+                  columns: this.availableFields.map(field => ({ name: field, type: 'string' })),
+                  sampleData: []
+                };
+              }
+              
+              // Update preview data with live data
+              this.dataSourcePreview.sampleData = result.data.slice(0, 5);
+              this.dataSourcePreview.isLiveData = true; // Mark as live data
+              this.showDataPreviewSection = true;
+              
+              // Clear any dummy data from the selected widget if it exists
+              if (this.selectedItem) {
+                this.clearDummyDataFromWidget(this.selectedItem);
+                console.log('Cleared dummy data from widget when loading stored query');
+              }
+            }
+          },
+          error: (error) => {
+            console.error('Error executing stored query:', error);
+            this.availableFields = [];
+          }
+        });
+      }
+    } catch (error) {
+      console.error('Error loading fields from stored query:', error);
+      this.availableFields = [];
     }
   }
 
@@ -4587,9 +4776,9 @@ export class ShellComponent implements OnInit, OnDestroy {
           this.newBindingXAxis = textFields[0];
         }
         
-        if (numericFields.length > 0) {
+        /* if (numericFields.length > 0) {
           this.newBindingYAxis = numericFields[0];
-        }
+        } */
       }
       
       // Show success message
@@ -4778,14 +4967,22 @@ export class ShellComponent implements OnInit, OnDestroy {
     console.log('Final available fields:', this.availableFields);
   }
 
-  validateBindingForm(): void {
+  validateBindingForm(): boolean {
+    return true;
     // Validate the binding form
+    /* const isValid = !!(this.newBindingType && this.newBindingSource && 
+      (this.newBindingXAxis || this.newBindingYAxis || this.selectedTableFields.length > 0));
+    
     console.log('Validating binding form:', {
       type: this.newBindingType,
       source: this.newBindingSource,
       xAxis: this.newBindingXAxis,
-      yAxis: this.newBindingYAxis
+      yAxis: this.newBindingYAxis,
+      tableFields: this.selectedTableFields,
+      isValid: isValid
     });
+    
+    return isValid; */
   }
 
 

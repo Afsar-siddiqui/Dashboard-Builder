@@ -227,16 +227,27 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   }
 
   private loadUserRole(): void {
-    // First try to get from cache
+    // Subscribe to user role changes
+    this.authService.userRole$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(roleData => {
+        if (roleData) {
+          this.userRole = roleData.role;
+          this.userPermissions = roleData.permissions || [];
+          console.log('Main Layout: Updated role data from observable:', roleData);
+        }
+      });
+
+    // Load initial role data if not already loaded
     const cachedRole = this.authService.getCurrentRole();
     const cachedPermissions = this.authService.getCurrentPermissions();
     
     if (cachedRole) {
       this.userRole = cachedRole;
       this.userPermissions = cachedPermissions;
-      console.log('Using cached role data in main layout');
+      console.log('Main Layout: Using cached role data');
     } else {
-      // If no cache, fetch from server
+      // Trigger role loading if not cached
       this.authService.getUserRole().subscribe({
         next: (response) => {
           if (response.success && response.data) {

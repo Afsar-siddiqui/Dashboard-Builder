@@ -1,7 +1,7 @@
 <div class="table-widget h-100 d-flex flex-column">
   <!-- Table Header -->
   <div class="table-header p-3 border-bottom" *ngIf="showHeaders">
-    <div class="d-flex justify-content-between align-items-center">
+    <!-- <div class="d-flex justify-content-between align-items-center">
       <h5 class="table-title mb-0">{{ title }}</h5>
       <div class="table-controls">
         <button *ngIf="enableColumnSelection" 
@@ -11,7 +11,7 @@
           Reset Columns
         </button>
       </div>
-    </div>
+    </div> -->
   </div>
 
 
@@ -29,7 +29,7 @@
                 [class]="getSortClass(column)"
                 (click)="sortTable(column)"
                 [style.cursor]="column.sortable && enableSorting ? 'pointer' : 'default'"
-                [style.text-align]="column.align || 'left'"
+                [style.text-align]="column?.align || 'left'"
                 [style]="getColumnWidthStyle(column)">
               <div class="d-flex align-items-center justify-content-between">
                 <span>{{ column.label }}</span>
@@ -37,7 +37,6 @@
                   <i *ngIf="column.sortable && enableSorting" 
                      [class]="getSortIcon(column)" 
                      class="sort-icon me-2"></i>
-                  <span class="column-type-badge">{{ column.type }}</span>
                 </div>
               </div>
             </th>

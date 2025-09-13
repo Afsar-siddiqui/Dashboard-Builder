@@ -24,6 +24,7 @@ import { DataManagementComponent } from './components/data-management/data-manag
 import { RealTimeDataComponent } from './components/real-time-data/real-time-data.component';
 import { DatasourcePickerComponent } from './datasource-picker/datasource-picker.component';
 import { ThemeSwitcherComponent } from './components/theme-switcher/theme-switcher.component';
+import { BuilderRoutingModule } from './builder-routing.module';
 
 // Services
 import { WidgetFactoryService } from './services/widget-factory.service';
@@ -42,6 +43,7 @@ import { DatabaseService } from '../core/database.service';
 import { ApiService } from '../core/api.service';
 import { RealTimeDataService } from '../core/real-time-data.service';
 import { WidgetDataBindingService } from '../core/widget-data-binding.service';
+import { DashboardManagementComponent } from './dashboard-management/dashboard-management.component';
 
 @NgModule({
   declarations: [
@@ -60,7 +62,8 @@ import { WidgetDataBindingService } from '../core/widget-data-binding.service';
     DataManagementComponent,
     RealTimeDataComponent,
     DatasourcePickerComponent,
-    ThemeSwitcherComponent
+    ThemeSwitcherComponent,
+    DashboardManagementComponent
   ],
   imports: [
     CommonModule,
@@ -70,9 +73,7 @@ import { WidgetDataBindingService } from '../core/widget-data-binding.service';
     DragDropModule,
     GridsterModule,
     SharedModule,
-    RouterModule.forChild([
-      { path: '', component: ShellComponent }
-    ])
+    BuilderRoutingModule
   ],
   providers: [
     WidgetFactoryService,

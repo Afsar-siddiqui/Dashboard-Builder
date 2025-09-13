@@ -5,8 +5,10 @@
  * Similar to Power BI's dashboard management system
  */
 
+const sql = require('mssql');
 const Dashboard = require('../models/Dashboard');
 const DashboardShare = require('../models/DashboardShare');
+const emailService = require('../services/emailService');
 
 class DashboardController {
   constructor() {
@@ -295,8 +297,30 @@ class DashboardController {
       const updateData = { ...req.body };
       updateData.updatedBy = parseInt(userId);
 
+      // Handle sharing logic
+      const sharingData = {
+        isPublic: req.body.isPublic,
+        isPrivate: req.body.isPrivate,
+        shareMessage: req.body.shareMessage,
+        allowEdit: req.body.allowEdit
+      };
+
+      // Get selected users and roles for private sharing
+      const selectedUsers = req.body.selectedUsers || [];
+      const selectedRoles = req.body.selectedRoles || [];
+
       // Update dashboard
       const updatedDashboard = await Dashboard.update(this.databasePool, dashboardId, updateData);
+
+      // Handle dashboard sharing if sharing properties are provided
+      if (sharingData.isPublic !== undefined || sharingData.isPrivate !== undefined) {
+        await this.handleDashboardSharing(dashboardId, userId, organizationId, sharingData, selectedUsers, selectedRoles);
+      }
+
+      //handle dashboard active status
+      if (updateData.isActive !== undefined) {
+        await Dashboard.updateActiveStatus(this.databasePool, dashboardId, updateData.isActive);
+      }
 
       if (updatedDashboard) {
         // Create new version if significant changes
@@ -962,6 +986,676 @@ class DashboardController {
       res.status(500).json({
         success: false,
         message: 'Failed to remove share',
+        error: error.message
+      });
+    }
+  }
+
+  /**
+   * Handle dashboard sharing logic
+   * @param {number} dashboardId - Dashboard ID
+   * @param {number} userId - User ID who is sharing
+   * @param {number} organizationId - Organization ID
+   * @param {Object} sharingData - Sharing data
+   * @param {Array} selectedUsers - Array of selected users for private sharing
+   * @param {Array} selectedRoles - Array of selected roles for private sharing
+   */
+  async handleDashboardSharing(dashboardId, userId, organizationId, sharingData, selectedUsers = [], selectedRoles = []) {
+    try {
+      const DashboardShare = require('../models/DashboardShare');
+      
+      console.log(`🔄 Updating sharing for dashboard ${dashboardId}:`, {
+        isPublic: sharingData.isPublic,
+        isPrivate: sharingData.isPrivate,
+        selectedUsersCount: selectedUsers.length
+      });
+      
+      // First, deactivate all existing shares for this dashboard
+      await this.deactivateAllShares(dashboardId);
+      console.log(`✅ Deactivated all existing shares for dashboard ${dashboardId}`);
+      
+      // Determine the sharing type and create appropriate share records
+      if (sharingData.isPublic === true) {
+        // Making public - create only public share record
+        console.log(`📢 Creating public share for dashboard ${dashboardId}`);
+        await DashboardShare.create(this.databasePool, {
+          dashboardId: dashboardId,
+          sharedWithOrganizationId: organizationId, // Public within organization
+          permissionType: sharingData.allowEdit ? 'write' : 'read',
+          sharedBy: userId,
+          isActive: true
+        });
+        console.log(`✅ Public share created for dashboard ${dashboardId}`);
+      }
+      else if (sharingData.isPrivate === true && (selectedUsers.length > 0 || selectedRoles.length > 0)) {
+        // Making private with specific users or roles - create only user/role-specific share records
+        console.log(`🔒 Creating private shares for ${selectedUsers.length} users and ${selectedRoles.length} roles for dashboard ${dashboardId}`);
+        await this.createUserSpecificShares(dashboardId, userId, selectedUsers, selectedRoles, sharingData);
+        console.log(`✅ Private shares created for dashboard ${dashboardId}`);
+      }
+      else if (sharingData.isPrivate === false && sharingData.isPublic === false) {
+        // Making organization-wide - create only organization share record
+        console.log(`🏢 Creating organization share for dashboard ${dashboardId}`);
+        await DashboardShare.create(this.databasePool, {
+          dashboardId: dashboardId,
+          sharedWithOrganizationId: organizationId,
+          permissionType: sharingData.allowEdit ? 'write' : 'read',
+          sharedBy: userId,
+          isActive: true
+        });
+        console.log(`✅ Organization share created for dashboard ${dashboardId}`);
+      }
+      else if (sharingData.isPrivate === true && (!selectedUsers || selectedUsers.length === 0)) {
+        // Making private but no users selected - no share records (truly private)
+        console.log(`🔐 Dashboard ${dashboardId} made truly private (no shares)`);
+      }
+      
+      console.log(`✅ Dashboard ${dashboardId} sharing updated successfully`);
+    } catch (error) {
+      console.error('❌ Error handling dashboard sharing:', error);
+      // Don't throw error here as dashboard update should still succeed
+    }
+  }
+
+  /**
+   * Create individual share records for specific users or roles
+   * @param {number} dashboardId - Dashboard ID
+   * @param {number} sharedBy - User ID who is sharing
+   * @param {Array} selectedUsers - Array of selected users
+   * @param {Array} selectedRoles - Array of selected roles
+   * @param {Object} sharingData - Sharing data
+   */
+  async createUserSpecificShares(dashboardId, sharedBy, selectedUsers, selectedRoles, sharingData) {
+    try {
+      const DashboardShare = require('../models/DashboardShare');
+      
+      // Create share records for each selected user
+      if (selectedUsers && selectedUsers.length > 0) {
+        for (const user of selectedUsers) {
+          await DashboardShare.create(this.databasePool, {
+            dashboardId: dashboardId,
+            sharedWithUserId: user.id,
+            sharedWithRoleId: null, // Explicitly set to null for user-specific shares
+            permissionType: sharingData.allowEdit ? 'write' : 'read',
+            sharedBy: sharedBy,
+            isActive: true
+          });
+        }
+        console.log(`Created ${selectedUsers.length} user-specific shares for dashboard ${dashboardId}`);
+      }
+
+      // Create share records for each selected role
+      if (selectedRoles && selectedRoles.length > 0) {
+        for (const role of selectedRoles) {
+          await DashboardShare.create(this.databasePool, {
+            dashboardId: dashboardId,
+            sharedWithUserId: null, // Explicitly set to null for role-specific shares
+            sharedWithRoleId: role.id,
+            permissionType: sharingData.allowEdit ? 'write' : 'read',
+            sharedBy: sharedBy,
+            isActive: true
+          });
+        }
+        console.log(`Created ${selectedRoles.length} role-specific shares for dashboard ${dashboardId}`);
+      }
+
+      // Send notifications to selected users
+      if (selectedUsers && selectedUsers.length > 0) {
+        await this.sendSharingNotifications(dashboardId, sharedBy, selectedUsers, sharingData);
+      }
+
+      // Send notifications to users with selected roles
+      if (selectedRoles && selectedRoles.length > 0) {
+        await this.sendRoleBasedSharingNotifications(dashboardId, sharedBy, selectedRoles, sharingData);
+      }
+      
+    } catch (error) {
+      console.error('Error creating user-specific shares:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Send notifications to users about dashboard sharing
+   * @param {number} dashboardId - Dashboard ID
+   * @param {number} sharedBy - User ID who is sharing
+   * @param {Array} selectedUsers - Array of selected users
+   * @param {Object} sharingData - Sharing data
+   */
+  async sendSharingNotifications(dashboardId, sharedBy, selectedUsers, sharingData) {
+    try {
+      console.log(`🔄 Sending notifications for dashboard ${dashboardId} to ${selectedUsers.length} users`);
+      
+      // Get dashboard details
+      const dashboard = await Dashboard.findById(this.databasePool, dashboardId, null);
+      if (!dashboard) {
+        console.error('❌ Dashboard not found for notifications:', dashboardId);
+        return;
+      }
+      console.log('✅ Dashboard found:', dashboard.name);
+
+      // Get sharer details
+      const sharer = await this.getUserById(sharedBy);
+      if (!sharer) {
+        console.error('❌ Sharer not found for notifications:', sharedBy);
+        return;
+      }
+      console.log('✅ Sharer found:', sharer.first_name, sharer.last_name);
+
+      // Create notification data
+      const notificationData = {
+        type: 'dashboard_shared',
+        title: 'Dashboard Shared',
+        message: `${sharer.first_name} ${sharer.last_name} shared "${dashboard.name}" with you`,
+        dashboardId: dashboardId,
+        sharedBy: sharedBy,
+        shareMessage: sharingData.shareMessage || '',
+        permissionType: sharingData.allowEdit ? 'write' : 'read',
+        createdAt: new Date()
+      };
+
+      console.log('📝 Notification data prepared:', notificationData);
+
+      // Send notifications to each user
+      for (const user of selectedUsers) {
+        try {
+          console.log(`📤 Creating notification for user ${user.id} (${user.firstName} ${user.lastName})`);
+          await this.createNotification(user.id, notificationData);
+          console.log(`✅ Notification created for user ${user.id}`);
+
+          // Send email notification
+          await this.sendDashboardSharedEmail({
+            to: user.email,
+            toName: `${user.firstName} ${user.lastName}`,
+            dashboardName: dashboard.name,
+            sharedByName: `${sharer.first_name} ${sharer.last_name}`,
+            sharedByEmail: sharer.email,
+            permissionType: sharingData.allowEdit ? 'write' : 'read',
+            shareMessage: sharingData.shareMessage || '',
+            dashboardUrl: `${process.env.FRONTEND_URL || 'http://localhost:4200'}/builder/dashboards/${dashboardId}`,
+            isRoleBased: false
+          });
+          console.log(`📧 Email sent to user ${user.email}`);
+        } catch (userError) {
+          console.error(`❌ Error creating notification for user ${user.id}:`, userError);
+        }
+      }
+
+      console.log(`✅ Sent sharing notifications to ${selectedUsers.length} users`);
+    } catch (error) {
+      console.error('❌ Error sending sharing notifications:', error);
+      // Don't throw error here as sharing should still succeed
+    }
+  }
+
+  /**
+   * Send notifications to users with specific roles about dashboard sharing
+   * @param {number} dashboardId - Dashboard ID
+   * @param {number} sharedBy - User ID who is sharing
+   * @param {Array} selectedRoles - Array of selected roles
+   * @param {Object} sharingData - Sharing data
+   */
+  async sendRoleBasedSharingNotifications(dashboardId, sharedBy, selectedRoles, sharingData) {
+    try {
+      console.log(`🔄 Sending role-based notifications for dashboard ${dashboardId} to ${selectedRoles.length} roles`);
+      
+      // Get dashboard details
+      const dashboard = await Dashboard.findById(this.databasePool, dashboardId, null);
+      if (!dashboard) {
+        console.error('❌ Dashboard not found for role-based notifications:', dashboardId);
+        return;
+      }
+      console.log('✅ Dashboard found:', dashboard.name);
+
+      // Get sharer details
+      const sharer = await this.getUserById(sharedBy);
+      if (!sharer) {
+        console.error('❌ Sharer not found for role-based notifications:', sharedBy);
+        return;
+      }
+      console.log('✅ Sharer found:', sharer.first_name, sharer.last_name);
+
+      // Get users for each selected role
+      for (const role of selectedRoles) {
+        const usersWithRole = await this.getUsersByRole(role.id);
+        console.log(`📋 Found ${usersWithRole.length} users with role ${role.name}`);
+        
+        // Create notification for each user with this role
+        for (const user of usersWithRole) {
+          const notificationData = {
+            type: 'dashboard_shared_role',
+            title: 'Dashboard Shared with Role',
+            message: `${sharer.first_name} ${sharer.last_name} shared "${dashboard.name}" with your role (${role.name})`,
+            dashboardId: dashboardId,
+            sharedBy: sharedBy,
+            roleId: role.id,
+            roleName: role.name,
+            shareMessage: sharingData.shareMessage || '',
+            permissionType: sharingData.allowEdit ? 'write' : 'read',
+            createdAt: new Date()
+          };
+
+          try {
+            console.log(`📤 Creating role-based notification for user ${user.id} (${user.first_name} ${user.last_name})`);
+            await this.createNotification(user.id, notificationData);
+            console.log(`✅ Role-based notification created for user ${user.id}`);
+
+            // Send email notification
+            await this.sendDashboardSharedEmail({
+              to: user.email,
+              toName: `${user.first_name} ${user.last_name}`,
+              dashboardName: dashboard.name,
+              sharedByName: `${sharer.first_name} ${sharer.last_name}`,
+              sharedByEmail: sharer.email,
+              permissionType: sharingData.allowEdit ? 'write' : 'read',
+              shareMessage: sharingData.shareMessage || '',
+              dashboardUrl: `${process.env.FRONTEND_URL || 'http://localhost:4200'}/builder/dashboards/${dashboardId}`,
+              isRoleBased: true,
+              roleName: role.name
+            });
+            console.log(`📧 Role-based email sent to user ${user.email}`);
+          } catch (userError) {
+            console.error(`❌ Error creating role-based notification for user ${user.id}:`, userError);
+          }
+        }
+      }
+
+      console.log(`✅ Sent role-based sharing notifications for ${selectedRoles.length} roles`);
+    } catch (error) {
+      console.error('❌ Error sending role-based sharing notifications:', error);
+      // Don't throw error here as sharing should still succeed
+    }
+  }
+
+  /**
+   * Get users by role ID
+   * @param {number} roleId - Role ID
+   * @returns {Promise<Array>} Array of users with the role
+   */
+  async getUsersByRole(roleId) {
+    try {
+      const request = this.databasePool.request();
+      request.input('roleId', sql.Int, roleId);
+      
+      const result = await request.query(`
+        SELECT u.id, u.first_name, u.last_name, u.email, u.is_active
+        FROM users u
+        INNER JOIN user_roles ur ON u.id = ur.user_id
+        WHERE ur.role_id = @roleId 
+        AND ur.is_active = 1 
+        AND u.is_active = 1
+        AND (ur.expires_at IS NULL OR ur.expires_at > GETDATE())
+        ORDER BY u.first_name, u.last_name
+      `);
+      
+      return result.recordset;
+    } catch (error) {
+      console.error('Error getting users by role:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get user by ID
+   * @param {number} userId - User ID
+   * @returns {Promise<Object>} User object
+   */
+  async getUserById(userId) {
+    try {
+      const request = this.databasePool.request();
+      request.input('userId', sql.Int, userId);
+      
+      const result = await request.query(`
+        SELECT id, first_name, last_name, email, is_active, created_at
+        FROM users 
+        WHERE id = @userId AND is_active = 1
+      `);
+      
+      return result.recordset[0] || null;
+    } catch (error) {
+      console.error('Error getting user by ID:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Send dashboard shared email notification
+   * @param {Object} emailOptions - Email options
+   */
+  async sendDashboardSharedEmail(emailOptions) {
+    try {
+      console.log(`📧 Sending dashboard shared email to ${emailOptions.to}`);
+      const success = await emailService.sendDashboardSharedEmail(emailOptions);
+      if (success) {
+        console.log(`✅ Dashboard shared email sent successfully to ${emailOptions.to}`);
+      } else {
+        console.warn(`⚠️ Failed to send dashboard shared email to ${emailOptions.to}`);
+      }
+      return success;
+    } catch (error) {
+      console.error(`❌ Error sending dashboard shared email to ${emailOptions.to}:`, error);
+      return false;
+    }
+  }
+
+  /**
+   * Create notification for user
+   * @param {number} userId - User ID
+   * @param {Object} notificationData - Notification data
+   */
+  async createNotification(userId, notificationData) {
+    try {
+      console.log(`🔄 Creating notification for user ${userId}:`, notificationData);
+      
+      const request = this.databasePool.request();
+      request.input('userId', sql.Int, userId);
+      request.input('type', sql.NVarChar(50), notificationData.type);
+      request.input('title', sql.NVarChar(255), notificationData.title);
+      request.input('message', sql.NVarChar(1000), notificationData.message);
+      request.input('data', sql.NVarChar(sql.MAX), JSON.stringify(notificationData));
+      request.input('isRead', sql.Bit, false);
+      request.input('createdAt', sql.DateTime2, notificationData.createdAt);
+      
+      const result = await request.query(`
+        INSERT INTO notifications (user_id, type, title, message, data, is_read, created_at)
+        VALUES (@userId, @type, @title, @message, @data, @isRead, @createdAt)
+      `);
+      
+      console.log(`✅ Notification created successfully for user ${userId}, rows affected:`, result.rowsAffected[0]);
+    } catch (error) {
+      console.error(`❌ Error creating notification for user ${userId}:`, error);
+      throw error; // Re-throw to be caught by the calling method
+    }
+  }
+
+  /**
+   * Deactivate all existing shares for a dashboard
+   * @param {number} dashboardId - Dashboard ID
+   */
+  async deactivateAllShares(dashboardId) {
+    try {
+      const request = this.databasePool.request();
+      request.input('dashboardId', sql.Int, dashboardId);
+      
+      const result = await request.query(`
+        UPDATE dashboard_shares 
+        SET is_active = 0 
+        WHERE dashboard_id = @dashboardId
+      `);
+      
+      console.log(`🔄 Deactivated ${result.rowsAffected[0]} existing shares for dashboard ${dashboardId}`);
+    } catch (error) {
+      console.error('Error deactivating shares:', error);
+    }
+  }
+
+  /**
+   * Get current sharing status of a dashboard (private method)
+   * @param {number} dashboardId - Dashboard ID
+   * @returns {Promise<Object>} Sharing status object
+   */
+  async getDashboardSharingStatusInternal(dashboardId) {
+    try {
+      const request = this.databasePool.request();
+      request.input('dashboardId', sql.Int, dashboardId);
+      
+      const result = await request.query(`
+        SELECT 
+          ds.id,
+          ds.shared_with_user_id,
+          ds.shared_with_role_id,
+          ds.shared_with_organization_id,
+          ds.permission_type,
+          ds.shared_by,
+          ds.is_active,
+          u.first_name,
+          u.last_name,
+          u.email,
+          r.name as role_name,
+          r.display_name as role_display_name
+        FROM dashboard_shares ds
+        LEFT JOIN users u ON ds.shared_with_user_id = u.id
+        LEFT JOIN user_roles ur ON u.id = ur.user_id
+        LEFT JOIN roles r ON ur.role_id = r.id
+        WHERE ds.dashboard_id = @dashboardId AND ds.is_active = 1
+        ORDER BY ds.shared_at DESC
+      `);
+      
+      const shares = result.recordset;
+      
+      // Determine sharing type
+      let sharingType = 'private';
+      let description = 'No active shares';
+      
+      if (shares.length === 0) {
+        sharingType = 'private';
+        description = 'Truly private - no shares';
+      } else if (shares.some(share => share.shared_with_organization_id && !share.shared_with_user_id && !share.shared_with_role_id)) {
+        sharingType = 'organization';
+        description = 'Shared with organization';
+      } else if (shares.some(share => share.shared_with_role_id)) {
+        const roleShares = shares.filter(share => share.shared_with_role_id);
+        const userShares = shares.filter(share => share.shared_with_user_id);
+        if (userShares.length > 0) {
+          sharingType = 'mixed';
+          description = `Shared with ${roleShares.length} role(s) and ${userShares.length} user(s)`;
+        } else {
+          sharingType = 'role';
+          description = `Shared with ${roleShares.length} role(s)`;
+        }
+      } else if (shares.some(share => share.shared_with_user_id)) {
+        sharingType = 'private';
+        description = `Shared with ${shares.length} specific user(s)`;
+      }
+      
+      return {
+        sharingType,
+        description,
+        shares: shares.map(share => ({
+          id: share.id,
+          userId: share.shared_with_user_id,
+          roleId: share.shared_with_role_id,
+          organizationId: share.shared_with_organization_id,
+          permissionType: share.permission_type,
+          sharedBy: share.shared_by,
+          userName: share.first_name && share.last_name ? `${share.first_name} ${share.last_name}` : null,
+          userEmail: share.email,
+          roleDisplayName: share.role_display_name,
+          isActive: share.is_active
+        }))
+      };
+    } catch (error) {
+      console.error('Error getting dashboard sharing status:', error);
+      return {
+        sharingType: 'unknown',
+        description: 'Error retrieving sharing status',
+        shares: []
+      };
+    }
+  }
+
+  /**
+   * Get dashboard sharing status
+   * @param {Object} req - Express request object
+   * @param {Object} res - Express response object
+   */
+  async getDashboardSharingStatus(req, res) {
+    try {
+      console.log('🔍 getDashboardSharingStatus called with req.user:', req.user);
+      console.log('🔍 req.params:', req.params);
+      
+      if (!this.databasePool) {
+        return res.status(503).json({
+          success: false,
+          message: 'Database connection not available'
+        });
+      }
+
+      const dashboardId = parseInt(req.params.id);
+      
+      // Add better error handling for req.user
+      if (!req.user) {
+        console.error('❌ req.user is undefined - authentication middleware may not be working');
+        return res.status(401).json({
+          success: false,
+          message: 'User not authenticated - req.user is undefined'
+        });
+      }
+
+      const userId = req.user.id;
+      const organizationId = req.user.organizationId || req.organizationId;
+
+      console.log('🔍 Parsed values:', { dashboardId, userId, organizationId });
+
+      if (!dashboardId || isNaN(dashboardId)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid dashboard ID'
+        });
+      }
+
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          message: 'User not authenticated - userId is missing'
+        });
+      }
+
+      // Check if dashboard exists and user has access
+      const existingDashboard = await Dashboard.findById(this.databasePool, dashboardId, organizationId);
+      if (!existingDashboard) {
+        return res.status(404).json({
+          success: false,
+          message: 'Dashboard not found'
+        });
+      }
+
+      // Get sharing status
+      const sharingStatus = await this.getDashboardSharingStatusInternal(dashboardId);
+
+      res.json({
+        success: true,
+        data: sharingStatus
+      });
+    } catch (error) {
+      console.error('Error getting dashboard sharing status:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to get dashboard sharing status',
+        error: error.message
+      });
+    }
+  }
+
+  /**
+   * Update share active status
+   * @param {Object} req - Express request object
+   * @param {Object} res - Express response object
+   */
+  async updateShareStatus(req, res) {
+    try {
+      if (!this.databasePool) {
+        return res.status(503).json({
+          success: false,
+          message: 'Database connection not available'
+        });
+      }
+
+      const shareId = parseInt(req.params.shareId);
+      const userId = req.user?.id;
+      const organizationId = req.user?.organizationId || req.organizationId;
+      const { isActive } = req.body;
+
+      if (!shareId || isNaN(shareId)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid share ID'
+        });
+      }
+
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          message: 'User not authenticated'
+        });
+      }
+
+      if (typeof isActive !== 'boolean') {
+        return res.status(400).json({
+          success: false,
+          message: 'isActive must be a boolean value'
+        });
+      }
+
+      // Get the share record to check permissions
+      const request = this.databasePool.request();
+      request.input('shareId', sql.Int, shareId);
+      
+      const shareResult = await request.query(`
+        SELECT ds.*, d.name as dashboard_name, d.created_by
+        FROM dashboard_shares ds
+        INNER JOIN dashboards d ON ds.dashboard_id = d.id
+        WHERE ds.id = @shareId
+      `);
+
+      if (shareResult.recordset.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: 'Share not found'
+        });
+      }
+
+      const share = shareResult.recordset[0];
+      
+      // Check if user has permission to update this share
+      // User can update if they are:
+      // 1. The dashboard owner
+      // 2. The person who shared it
+      // 3. The person the dashboard is shared with (for their own share)
+      const canUpdate = 
+        share.created_by === userId || 
+        share.shared_by === userId || 
+        share.shared_with_user_id === userId;
+
+      if (!canUpdate) {
+        return res.status(403).json({
+          success: false,
+          message: 'Insufficient permissions to update this share'
+        });
+      }
+
+      // Update the share status
+      const updateRequest = this.databasePool.request();
+      updateRequest.input('shareId', sql.Int, shareId);
+      updateRequest.input('isActive', sql.Bit, isActive);
+
+      const updateResult = await updateRequest.query(`
+        UPDATE dashboard_shares 
+        SET is_active = @isActive
+        WHERE id = @shareId
+      `);
+
+      if (updateResult.rowsAffected[0] > 0) {
+        res.json({
+          success: true,
+          message: `Share ${isActive ? 'activated' : 'deactivated'} successfully`,
+          data: {
+            shareId: shareId,
+            isActive: isActive,
+            dashboardName: share.dashboard_name
+          }
+        });
+      } else {
+        res.status(500).json({
+          success: false,
+          message: 'Failed to update share status'
+        });
+      }
+    } catch (error) {
+      console.error('Error updating share status:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to update share status',
         error: error.message
       });
     }

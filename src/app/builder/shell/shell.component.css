@@ -662,6 +662,10 @@ gridster-item .widget-content {
   margin-bottom: 0;
 }
 
+.data-source-section .form-check-input  {
+  margin-top: 19px;
+}
+
 .form-check-input {
   margin-top: 0;
   margin-right: 8px;
@@ -1007,7 +1011,7 @@ gridster-item .widget-content {
   align-items: center;
   margin-right: 0.75rem;
   color: #6c757d;
-  font-size: 1.1rem;
+  font-size: .8rem;
   cursor: grab;
   padding: 0.25rem;
   border-radius: 4px;
@@ -1043,13 +1047,13 @@ gridster-item .widget-content {
 
 .properties-column-info .form-check-label {
   margin-bottom: 0;
-  font-size: 0.875rem;
+  font-size: 0.6rem;
   font-weight: 500;
   color: #333;
 }
 
 .properties-column-type-badge {
-  font-size: 0.65rem;
+  font-size: 0.4rem;
   padding: 0.2rem 0.5rem;
   background: linear-gradient(135deg, #6c757d, #495057);
   color: white;
@@ -1146,8 +1150,8 @@ gridster-item .widget-content {
 }
 
 .color-picker-small {
-  width: 30px !important;
-  height: 30px !important;
+  width: 20px !important;
+  height: 20px !important;
   padding: 0 !important;
   border-radius: 50% !important;
   border: 2px solid #dee2e6 !important;

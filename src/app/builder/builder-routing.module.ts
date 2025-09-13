@@ -1,6 +1,7 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { ShellComponent } from './shell/shell.component';
+import { DashboardManagementComponent } from './dashboard-management/dashboard-management.component';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { RoleGuard } from '../auth/guards/role.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
@@ -9,6 +10,15 @@ const routes: Routes = [
   { 
     path: '', 
     component: ShellComponent,
+    canActivate: [AuthGuard, PermissionGuard],
+    data: {
+      permissions: ['dashboard.read'],
+      requireAll: false
+    }
+  },
+  {
+    path: 'dashboards',
+    component: DashboardManagementComponent,
     canActivate: [AuthGuard, PermissionGuard],
     data: {
       permissions: ['dashboard.read'],

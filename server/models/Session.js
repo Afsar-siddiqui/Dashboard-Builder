@@ -264,9 +264,22 @@ class Session {
       request.input('token', sql.NVarChar(500), token);
 
       const result = await request.query(`
-        SELECT s.*, u.email, u.username, u.first_name, u.last_name, u.display_name, u.avatar_url, u.is_active as user_active
+        SELECT 
+          s.*, 
+          u.email, 
+          u.username, 
+          u.first_name, 
+          u.last_name, 
+          u.display_name, 
+          u.avatar_url, 
+          u.is_active as user_active,
+          o.id as organization_id,
+          o.name as organization_name,
+          o.slug as organization_slug
         FROM user_sessions s
         INNER JOIN users u ON s.user_id = u.id
+        LEFT JOIN user_organizations uo ON u.id = uo.user_id AND uo.is_active = 1
+        LEFT JOIN organizations o ON uo.organization_id = o.id
         WHERE s.session_token = @token AND s.is_active = 1 AND s.expires_at > GETDATE() AND u.is_active = 1
       `);
 
@@ -285,7 +298,10 @@ class Session {
           lastName: row.last_name,
           displayName: row.display_name,
           avatarUrl: row.avatar_url,
-          isActive: row.user_active
+          isActive: row.user_active,
+          organizationId: row.organization_id,
+          organizationName: row.organization_name,
+          organizationSlug: row.organization_slug
         }
       };
     } catch (error) {

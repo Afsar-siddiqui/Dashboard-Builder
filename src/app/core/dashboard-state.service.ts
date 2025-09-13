@@ -2,6 +2,17 @@ import { Injectable } from '@angular/core';
 import { GridsterItem } from 'angular-gridster2';
 import { BehaviorSubject, Observable } from 'rxjs';
 
+export interface WidgetDataBinding {
+  id: string;
+  widgetId: string;
+  dataSourceType: string;
+  dataSourceId: string;
+  bindingConfig: any;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DashboardStateService {
   private readonly storageKey = 'dashboard_state_v1';
@@ -73,7 +84,10 @@ export class DashboardStateService {
 
   saveToLocalStorage(): void {
     try {
-      localStorage.setItem(this.storageKey, JSON.stringify({ items: this._items }));
+      const state = {
+        items: this._items
+      };
+      localStorage.setItem(this.storageKey, JSON.stringify(state));
     } catch {
       // ignore
     }
@@ -97,6 +111,49 @@ export class DashboardStateService {
     this._items = [];
     this.itemsSubject.next(this._items);
     this.saveToLocalStorage();
+  }
+
+  // Data Binding Methods - Now stored inside each widget
+  addDataBindingToWidget(widgetId: string, binding: WidgetDataBinding): void {
+    const widget = this._items.find(item => (item as any).id === widgetId);
+    if (widget) {
+      (widget as any).dataBinding = binding;
+      this.itemsSubject.next(this._items);
+      this.saveToLocalStorage();
+    }
+  }
+
+  updateDataBindingInWidget(widgetId: string, binding: Partial<WidgetDataBinding>): void {
+    const widget = this._items.find(item => (item as any).id === widgetId);
+    if (widget && (widget as any).dataBinding) {
+      (widget as any).dataBinding = { ...(widget as any).dataBinding, ...binding, updatedAt: new Date() };
+      this.itemsSubject.next(this._items);
+      this.saveToLocalStorage();
+    }
+  }
+
+  removeDataBindingFromWidget(widgetId: string): void {
+    const widget = this._items.find(item => (item as any).id === widgetId);
+    if (widget) {
+      delete (widget as any).dataBinding;
+      this.itemsSubject.next(this._items);
+      this.saveToLocalStorage();
+    }
+  }
+
+  getDataBindingFromWidget(widgetId: string): WidgetDataBinding | undefined {
+    const widget = this._items.find(item => (item as any).id === widgetId);
+    return widget ? (widget as any).dataBinding : undefined;
+  }
+
+  getAllDataBindings(): { [widgetId: string]: WidgetDataBinding } {
+    const bindings: { [widgetId: string]: WidgetDataBinding } = {};
+    this._items.forEach(item => {
+      if ((item as any).dataBinding) {
+        bindings[(item as any).id] = (item as any).dataBinding;
+      }
+    });
+    return bindings;
   }
 
   setItems(items: GridsterItem[]): void {

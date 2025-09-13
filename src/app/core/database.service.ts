@@ -50,6 +50,23 @@ export interface ConnectionTestResult {
   details?: any;
 }
 
+export interface StoredQuery {
+  id: string;
+  name: string;
+  description?: string;
+  query: string;
+  connectionId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: string;
+  isActive: boolean;
+  tags?: string[];
+  category?: string;
+  lastExecuted?: Date;
+  executionCount?: number;
+  averageExecutionTime?: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -327,6 +344,28 @@ export class DatabaseService {
           // Add to query history
           this.addToQueryHistory(connectionId, query, result);
           return response;
+        } else {
+          throw new Error(response.message || 'Query execution failed');
+        }
+      }),
+      catchError(error => {
+        console.error('Error executing query:', error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  /**
+   * Execute query by id
+   */
+  executeQueryById(queryId: string): Observable<any> {
+    return this.http.get<ApiResponse<any>>(
+      `${this.apiBaseUrl}/datasource/executed-queries-by-id/${queryId}`,
+    ).pipe(
+      map(response => {
+        if (response.success) {
+          // Add to query history
+          return response.data;
         } else {
           throw new Error(response.message || 'Query execution failed');
         }
@@ -632,4 +671,8 @@ export class DatabaseService {
       map(connections => connections.filter(conn => conn.type === type))
     );
   }
+
+  // Note: Stored queries are managed through the existing getExecutedQueries, 
+  // updateExecutedQuery, and deleteExecutedQuery methods
+  // These methods are already implemented and working in your data management component
 }

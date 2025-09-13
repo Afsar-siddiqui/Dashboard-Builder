@@ -522,7 +522,7 @@ export class WidgetFactoryService {
       y: position.y,
       cols: config.defaultCols,
       rows: config.defaultRows,
-      properties: { ...config.defaultProperties },
+      properties: this.getDefaultPropertiesForType(type), //{ ...config.defaultProperties },
       data: this.getSampleData(type)
     };
   }
@@ -612,14 +612,14 @@ export class WidgetFactoryService {
           { id: 7, name: 'Ethan Miller', email: 'ethan.miller@company.com', role: 'Coordinator', department: 'Marketing', salary: 55000, status: 'Active' }
         ];
       case 'kpi':
-        return {
+        return [{
           value: 24750,
           diff: 15.8,
           trend: 'up',
           unit: '$',
           title: 'Monthly Revenue',
           previousValue: 21385
-        };
+        }];
       case 'heatmap':
         return [
           { x: 'Monday', y: '00:00', value: 5 },
@@ -791,4 +791,215 @@ export class WidgetFactoryService {
   getWidgetCount(): number {
     return this.widgetRegistry.size;
   }
+
+
+  /**
+   * Gets default properties for a specific widget type
+   * 
+   * Returns a configuration object with sensible defaults for each widget type.
+   * Includes chart-specific properties like colors, styles, and display options.
+   * These defaults provide a good starting point for widget configuration.
+   * 
+   * @param type - The widget type to get defaults for
+   * @returns Object containing default properties for the widget type
+   */
+  getDefaultPropertiesForType(type: string): any {
+    switch (type) {
+      case 'bar':
+        return {
+          showAxisLabels: true,
+          xAxisLabel: '',
+          yAxisLabel: '',
+          barStyle: 'rounded',
+          barWidth: 30,
+          yAxisStart: 0,
+          yAxisEnd: null,
+          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
+          chartTheme: 'default',
+          enableMultiSeries: true,
+          showLegend: true,
+          stackSeries: false,
+          enableSeriesGrouping: true,
+          seriesSpacing: 2,
+          enableDataLabels: false,
+          enableTooltips: true,
+          enableZoom: false,
+          enableDrillDown: false
+        };
+      case 'stacked':
+        return {
+          showAxisLabels: true,
+          xAxisLabel: '',
+          yAxisLabel: '',
+          barStyle: 'rounded',
+          barWidth: 60,
+          yAxisStart: 0,
+          yAxisEnd: null,
+          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
+          chartTheme: 'default',
+          enableMultiSeries: true,
+          showLegend: true,
+          stackSeries: true,
+          enableSeriesGrouping: true,
+          seriesSpacing: 0,
+          enableDataLabels: false,
+          enableTooltips: true,
+          enableZoom: false,
+          enableDrillDown: false,
+          stackType: 'normal' // 'normal', '100%', 'expand'
+        };
+      case 'line':
+        return {
+          showAxisLabels: true,
+          xAxisLabel: '',
+          yAxisLabel: '',
+          lineStyle: 'solid',
+          lineWidth: 3,
+          smoothLines: true,
+          showPoints: true,
+          yAxisStart: 0,
+          yAxisEnd: null,
+          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
+          chartTheme: 'default',
+          enableMultiSeries: true,
+          showLegend: true,
+          stackSeries: false,
+          enableSeriesGrouping: true,
+          enableDataLabels: false,
+          enableTooltips: true,
+          enableZoom: true,
+          enableDrillDown: false,
+          pointSize: 6,
+          enableAreaFill: false,
+          enableGridLines: true
+        };
+      case 'area':
+        return {
+          showAxisLabels: true,
+          xAxisLabel: '',
+          yAxisLabel: '',
+          lineStyle: 'solid',
+          lineWidth: 3,
+          smoothLines: true,
+          showPoints: false,
+          yAxisStart: 0,
+          yAxisEnd: null,
+          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
+          chartTheme: 'default',
+          enableMultiSeries: true,
+          showLegend: true,
+          stackSeries: true,
+          enableSeriesGrouping: true,
+          enableDataLabels: false,
+          enableTooltips: true,
+          enableZoom: true,
+          enableDrillDown: false,
+          areaOpacity: 0.6,
+          enableGridLines: true,
+          fillMode: 'solid' // 'solid', 'gradient', 'pattern'
+        };
+      case 'scatter':
+        return {
+          showAxisLabels: true,
+          xAxisLabel: '',
+          yAxisLabel: '',
+          pointSize: 8,
+          showPoints: true,
+          showTrendLine: false,
+          smoothLines: false,
+          showGrid: true,
+          yAxisStart: 0,
+          yAxisEnd: null,
+          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
+          chartTheme: 'default',
+          enableMultiSeries: true,
+          showLegend: true,
+          stackSeries: false,
+          enableSeriesGrouping: true,
+          enableDataLabels: false,
+          enableTooltips: true,
+          enableZoom: true,
+          enableDrillDown: false,
+          pointShape: 'circle', // 'circle', 'square', 'triangle', 'diamond'
+          enableBubbleSize: false,
+          bubbleSizeField: '',
+          enableTrendAnalysis: false
+        };
+      case 'pie':
+        return {
+          showAxisLabels: false,
+          innerRadius: 0,
+          showLabels: true,
+          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272'],
+          chartTheme: 'default'
+        };
+      case 'donut':
+        return {
+          showAxisLabels: false,
+          innerRadius: 40,
+          showLabels: true,
+          seriesColors: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272'],
+          chartTheme: 'default'
+        };
+      case 'table':
+        return {
+          showHeaders: true,
+          enablePagination: true,
+          rowsPerPage: 10,
+          enableSorting: true,
+          enableColumnSelection: true,
+          enableColumnReorder: true
+        };
+      case 'kpi':
+        return {
+          format: 'number',
+          decimalPlaces: 2,
+          prefix: '',
+          suffix: '',
+          icon: 'fas fa-chart-line',
+          iconPosition: 'left',
+          iconColor: '#007bff',
+          iconSize: 24,
+          valueColor: '#333',
+          titleColor: '#666',
+          diffColor: '#28a745',
+          backgroundColor: '#ffffff',
+          borderColor: '#e9ecef',
+          borderRadius: 8,
+          showTrend: true,
+          showThresholds: false,
+          thresholdWarning: null,
+          thresholdCritical: null
+        };
+      case 'table':
+        return {
+          showHeaders: true,
+          enablePagination: true,
+          rowsPerPage: 10,
+          enableSorting: true,
+          enableColumnSelection: true,
+          enableColumnReorder: true,
+          title: 'Data Table'
+        };
+      case 'link':
+        return {
+          title: 'Link Widget',
+          url: 'https://example.com',
+          description: 'Click to navigate to external application or website',
+          icon: 'fas fa-external-link-alt',
+          iconColor: '#007bff',
+          backgroundColor: '#ffffff',
+          textColor: '#333333',
+          borderColor: '#e9ecef',
+          borderRadius: 8,
+          openInNewTab: true,
+          showIcon: true,
+          showDescription: true,
+          linkType: 'external'
+        };
+      default:
+        return {};
+    }
+  }
+
 } 

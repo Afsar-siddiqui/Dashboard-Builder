@@ -458,6 +458,123 @@ router.delete('/shares/:shareId',
 );
 
 /**
+ * @route   GET /api/dashboards/:id/sharing-status
+ * @desc    Get dashboard sharing status
+ * @access  Private (Dashboard owner/admin)
+ */
+router.get('/:id/sharing-status', 
+  (req, res, next) => {
+    if (!authMiddleware) {
+      return res.status(503).json({
+        success: false,
+        message: 'Authentication service not initialized'
+      });
+    }
+    authMiddleware.authenticate(req, res, next);
+  },
+  (req, res, next) => {
+    if (tenantMiddleware) {
+      tenantMiddleware(req, res, next);
+    } else {
+      next();
+    }
+  },
+  async (req, res) => {
+    if (!dashboardController) {
+      return res.status(503).json({
+        success: false,
+        message: 'Dashboard service not initialized'
+      });
+    }
+    await dashboardController.getDashboardSharingStatus(req, res);
+  }
+);
+
+/**
+ * @route   POST /api/dashboards/test-email
+ * @desc    Test email configuration
+ * @access  Private (Admin only)
+ */
+router.post('/test-email', 
+  (req, res, next) => {
+    if (!authMiddleware) {
+      return res.status(503).json({
+        success: false,
+        message: 'Authentication service not initialized'
+      });
+    }
+    authMiddleware.authenticate(req, res, next);
+  },
+  async (req, res) => {
+    try {
+      const { to } = req.body;
+      
+      if (!to) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email address is required'
+        });
+      }
+
+      const emailService = require('../services/emailService');
+      const success = await emailService.sendTestEmail(to);
+      
+      if (success) {
+        res.json({
+          success: true,
+          message: 'Test email sent successfully'
+        });
+      } else {
+        res.status(500).json({
+          success: false,
+          message: 'Failed to send test email. Check email configuration.'
+        });
+      }
+    } catch (error) {
+      console.error('Error sending test email:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to send test email',
+        error: error.message
+      });
+    }
+  }
+);
+
+/**
+ * @route   PUT /api/dashboards/shares/:shareId/status
+ * @desc    Update share active status
+ * @access  Private (Dashboard owner/admin or share recipient)
+ */
+router.put('/shares/:shareId/status', 
+  (req, res, next) => {
+    if (!authMiddleware) {
+      return res.status(503).json({
+        success: false,
+        message: 'Authentication service not initialized'
+      });
+    }
+    authMiddleware.authenticate(req, res, next);
+  },
+  (req, res, next) => {
+    if (tenantMiddleware) {
+      tenantMiddleware(req, res, next);
+    } else {
+      next();
+    }
+  },
+  async (req, res) => {
+    if (!dashboardController) {
+      return res.status(503).json({
+        success: false,
+        message: 'Dashboard service not initialized'
+      });
+    }
+    await dashboardController.updateShareStatus(req, res);
+  }
+);
+
+/**
  * @route   GET /api/dashboards/:id/access-summary
  * @desc    Get dashboard access summary
  * @access  Private (Dashboard owner/admin)

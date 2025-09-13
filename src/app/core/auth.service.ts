@@ -8,7 +8,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { BehaviorSubject, Observable, throwError, of } from 'rxjs';
-import { map, catchError, tap } from 'rxjs/operators';
+import { map, catchError, tap, share, finalize, shareReplay } from 'rxjs/operators';
 import { Router } from '@angular/router';
 import { ConfigService } from './config.service';
 
@@ -97,6 +97,9 @@ export class AuthService {
   private roleCache: { role: string; permissions: string[] } | null = null;
   private roleCacheTime: number = 0;
   private readonly ROLE_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+  
+  // Prevent multiple simultaneous role requests
+  private roleRequestInProgress: Observable<{ success: boolean; data: { role: string; permissions: string[] } }> | null = null;
 
   public currentUser$ = this.currentUserSubject.asObservable();
   public isAuthenticated$ = this.isAuthenticatedSubject.asObservable();
@@ -301,45 +304,67 @@ export class AuthService {
   }
 
   /**
-   * Get user role from server (secure) with caching
+   * Get user role from server (secure) with caching and request deduplication
    */
-  getUserRole(): Observable<{ success: boolean; data: { role: string; permissions: string[] } }> {
-    // Check if we have valid cached data
-    const now = Date.now();
-    if (this.roleCache && (now - this.roleCacheTime) < this.ROLE_CACHE_DURATION) {
-      console.log('Using cached user role data');
-      return of({ success: true, data: this.roleCache });
-    }
 
-    const token = this.getStoredToken();
-    if (!token) {
-      console.log('No token available for getUserRole');
-      return of({ success: false, data: { role: '', permissions: [] } });
-    }
+private roleRequestInProgress$: Observable<{ success: boolean; data: { role: string; permissions: string[] } }> | null = null;
 
-    const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
-    
-    return this.http.get<{ success: boolean; data: { role: string; permissions: string[] } }>(`${this.API_BASE_URL}/auth/role`, { headers })
-      .pipe(
-        tap(response => {
-          if (response.success && response.data) {
-            // Cache the role data
-            this.roleCache = response.data;
-            this.roleCacheTime = now;
-            this.userRoleSubject.next(response.data);
-            console.log('Cached user role data:', response.data);
-          }
-        }),
-        catchError(error => {
-          console.error('Get user role error:', error);
-          // Clear cache on error
-          this.roleCache = null;
-          this.roleCacheTime = 0;
-          this.userRoleSubject.next(null);
-          return throwError(() => error);
-        })
-      );
+
+getUserRole(): Observable<{ success: boolean; data: { role: string; permissions: string[] } }> {
+  const now = Date.now();
+
+  // ✅ Use cached result if still valid
+  if (this.roleCache && (now - this.roleCacheTime) < this.ROLE_CACHE_DURATION) {
+    console.log('Using cached user role data');
+    return of({ success: true, data: this.roleCache });
   }
+
+  // ✅ If request already in progress, return it
+  if (this.roleRequestInProgress$) {
+    console.log('Role request already in progress, returning existing observable');
+    return this.roleRequestInProgress$;
+  }
+
+  const token = this.getStoredToken();
+  if (!token) {
+    console.log('No token available for getUserRole');
+    return of({ success: false, data: { role: '', permissions: [] } });
+  }
+
+  const headers = new HttpHeaders().set('Authorization', `Bearer ${token}`);
+
+  // ✅ Make request only once, cache it, and share result
+  this.roleRequestInProgress$ = this.http
+    .get<{ success: boolean; data: { role: string; permissions: string[] } }>(
+      `${this.API_BASE_URL}/auth/role`, 
+      { headers }
+    )
+    .pipe(
+      tap(response => {
+        if (response.success && response.data) {
+          this.roleCache = response.data;
+          this.roleCacheTime = now;
+          this.userRoleSubject.next(response.data);
+          console.log('Cached user role data:', response.data);
+        }
+      }),
+      catchError(error => {
+        console.error('Get user role error:', error);
+        this.roleCache = null;
+        this.roleCacheTime = 0;
+        this.userRoleSubject.next(null);
+        return throwError(() => error);
+      }),
+      finalize(() => {
+        // ✅ Ensure request observable is cleared when finished
+        this.roleRequestInProgress$ = null;
+      }),
+      shareReplay(1) // ✅ share result and replay to new subscribers
+    );
+
+  return this.roleRequestInProgress$;
+}
+
 
   /**
    * Get all available roles

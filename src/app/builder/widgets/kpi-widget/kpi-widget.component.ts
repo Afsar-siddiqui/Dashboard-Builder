@@ -1,4 +1,6 @@
 import { Component, Input, OnInit, OnChanges, SimpleChanges } from '@angular/core';
+import { DatabaseService } from 'src/app/core/database.service';
+import { ApiService } from 'src/app/core/api.service';
 
 export interface KpiWidgetData {
   title: string;
@@ -62,13 +64,20 @@ export class KpiWidgetComponent implements OnInit, OnChanges {
   thresholdClass = '';
   trendIcon = '';
 
+  constructor(
+    private databaseService: DatabaseService,
+    private apiService: ApiService
+  ) {}
+
   ngOnInit() {
     this.updateProperties();
+    this.processData();
   }
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['widget'] || changes['value'] || changes['diff']) {
       this.updateProperties();
+      this.processData();
     }
   }
 
@@ -97,6 +106,244 @@ export class KpiWidgetComponent implements OnInit, OnChanges {
     this.updateTrendDirection();
     this.updateFormattedValue();
     this.updateThresholdClass();
+  }
+
+  processData() {
+    console.log('Processing KPI widget:', this.widget);
+    
+    if (this.widget && this.widget.dataBinding) {
+      const dataBinding = this.widget.dataBinding;
+      
+      if (dataBinding.dataSourceType === 'database') {
+        this.getDataFromDatabase();
+      } else if (dataBinding.dataSourceType === 'api') {
+        this.getDataFromApi();
+      } else if (dataBinding.dataSourceType === 'file') {
+        this.processFileData();
+      } else if (dataBinding.dataSourceType === 'computed') {
+        this.processComputedData();
+      } else {
+        this.generateSampleData();
+      }
+    } else if (!this.value || this.value === 0) {
+      this.generateSampleData();
+    }
+  }
+
+  getDataFromDatabase() {
+    if (!this.widget.dataBinding) return;
+    
+    const dataBinding = this.widget.dataBinding;
+    const queryId = dataBinding.bindingConfig.dataSource.storedQueryId;
+    
+    this.databaseService.executeQueryById(queryId).subscribe({
+      next: (data) => {
+        if (data && data.data.length > 0) {
+          const arrData = data.data || [];
+
+          // Get field mappings from data binding configuration
+          const valueField = this.widget.valueField;
+          const formulaType = this.widget.formulaType;
+
+          //get array of values
+          const values = arrData.map((item:any) => this.parseNumericValue(item[valueField]));
+          let result = 0;
+          
+          // Extract values using mapped field names
+          switch (formulaType) {
+            case 'sum':
+              result = values.reduce((acc: number, val: number) => acc + val, 0);
+              break;
+            case 'average':
+              result = values.length ? values.reduce((acc: number, val: number) => acc + val, 0) / values.length : 0;
+              break;
+            case 'count':
+              result = arrData.length;
+              break;
+            case 'min':
+              result = values.length ? Math.min(...values) : 0;
+              break;
+            case 'max':
+              result = values.length ? Math.max(...values) : 0;
+              break;
+            default:
+              console.warn(`Unknown formulaType: ${formulaType}`);
+              result = 0;
+          }
+
+          this.value = result;
+          this.diff = 0; //result - values.reduce((acc: number, val: number) => acc + val, 0);
+          
+          this.updateFormattedValue();
+          this.updateTrendDirection();
+          this.updateThresholdClass();
+        }
+      },
+      error: (error) => {
+        console.error('Error fetching KPI data from database:', error);
+        this.generateSampleData();
+      }
+    });
+  }
+
+  getDataFromApi() {
+    if (!this.widget.dataBinding) return;
+    
+    const dataBinding = this.widget.dataBinding;
+    const endpointId = dataBinding.dataSourceId;
+    
+    this.apiService.executeRequest(endpointId).subscribe({
+      next: (response: any) => {
+        if (response.success && response.data) {
+          const arrData = response.data || [];
+          // Get field mappings from data binding configuration
+          const valueField = this.widget.valueField;
+          const formulaType = this.widget.formulaType;
+
+          //get array of values
+          const values = arrData.map((item:any) => this.parseNumericValue(item[valueField]));
+          let result = 0;
+          
+          // Extract values using mapped field names
+          switch (formulaType) {
+            case 'sum':
+              result = values.reduce((acc: number, val: number) => acc + val, 0);
+              break;
+            case 'average':
+              result = values.length ? values.reduce((acc: number, val: number) => acc + val, 0) / values.length : 0;
+              break;
+            case 'count':
+              result = arrData.length;
+              break;
+            case 'min':
+              result = values.length ? Math.min(...values) : 0;
+              break;
+            case 'max':
+              result = values.length ? Math.max(...values) : 0;
+              break;
+            default:
+              console.warn(`Unknown formulaType: ${formulaType}`);
+              result = 0;
+          }
+
+          this.value = result;
+          this.diff = 0; //result - values.reduce((acc: number, val: number) => acc + val, 0);
+          
+          
+          this.updateFormattedValue();
+          this.updateTrendDirection();
+          this.updateThresholdClass();
+        } else {
+          this.generateSampleData();
+        }
+      },
+      error: (error: any) => {
+        console.error('Error fetching KPI data from API:', error);
+        this.generateSampleData();
+      }
+    });
+  }
+
+  processFileData() {
+    // Process file data if available
+    if (this.widget.data && this.widget.data.length > 0) {
+      const arrData = this.widget.data || [];
+      // Get field mappings from data binding configuration
+      const valueField = this.widget.valueField;
+      const formulaType = this.widget.formulaType;
+
+      //get array of values
+      const values = arrData.map((item:any) => this.parseNumericValue(item[valueField]));
+      let result = 0;
+      
+      // Extract values using mapped field names
+      switch (formulaType) {
+        case 'sum':
+          result = values.reduce((acc: number, val: number) => acc + val, 0);
+          break;
+        case 'average':
+          result = values.length ? values.reduce((acc: number, val: number) => acc + val, 0) / values.length : 0;
+          break;
+        case 'count':
+          result = arrData.length;
+          break;
+        case 'min':
+          result = values.length ? Math.min(...values) : 0;
+          break;
+        case 'max':
+          result = values.length ? Math.max(...values) : 0;
+          break;
+        default:
+          console.warn(`Unknown formulaType: ${formulaType}`);
+          result = 0;
+      }
+
+      this.value = result;
+      this.diff = 0; //result - values.reduce((acc: number, val: number) => acc + val, 0);
+      
+    } else {
+      this.generateSampleData();
+    }
+  }
+
+  processComputedData() {
+    // Process computed data if available
+    if (this.widget.data) {
+      const arrData = this.widget.data || [];
+      const valueField = this.widget.valueField;
+      const formulaType = this.widget.formulaType;
+
+      //get array of values
+      const values = arrData.map((item:any) => this.parseNumericValue(item[valueField]));
+      let result = 0;
+      
+      // Extract values using mapped field names
+      switch (formulaType) {
+        case 'sum':
+          result = values.reduce((acc: number, val: number) => acc + val, 0);
+          break;
+        case 'average':
+          result = values.length ? values.reduce((acc: number, val: number) => acc + val, 0) / values.length : 0;
+          break;
+        case 'count':
+          result = arrData.length;
+          break;
+        case 'min':
+          result = values.length ? Math.min(...values) : 0;
+          break;
+        case 'max':
+          result = values.length ? Math.max(...values) : 0;
+          break;
+        default:
+          console.warn(`Unknown formulaType: ${formulaType}`);
+          result = 0;
+      }
+
+      this.value = result;
+      this.diff = 0; //result - values.reduce((acc: number, val: number) => acc + val, 0);
+    } else {
+      this.generateSampleData();
+    }
+  }
+
+  generateSampleData() {
+    this.value = Math.floor(Math.random() * 1000) + 100;
+    this.diff = Math.floor(Math.random() * 20) - 10;
+    this.updateFormattedValue();
+    this.updateTrendDirection();
+    this.updateThresholdClass();
+  }
+
+  /**
+   * Parses a value to ensure it's numeric
+   */
+  private parseNumericValue(value: any): number {
+    if (typeof value === 'number') return value;
+    if (typeof value === 'string') {
+      const parsed = parseFloat(value);
+      return isNaN(parsed) ? 0 : parsed;
+    }
+    return 0;
   }
 
   updateTrendDirection() {

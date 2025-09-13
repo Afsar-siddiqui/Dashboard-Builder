@@ -32,6 +32,13 @@ const { router: authRoutes, setAuthController } = require('./routes/auth');
 const DashboardController = require('./controllers/dashboardController');
 const { router: dashboardRoutes, setDashboardController } = require('./routes/dashboard');
 
+// Import notification system
+const NotificationController = require('./controllers/notificationController');
+const notificationRoutes = require('./routes/notifications');
+
+// Import email service
+const emailService = require('./services/emailService');
+
 // Create Express app
 const app = express();
 
@@ -109,6 +116,20 @@ async function initializeDashboardSystem(database) {
     // Set the controller in the dashboard routes
     setDashboardController(dashboardController, authMiddleware, null); // tenantMiddleware can be null for now
     
+    // Initialize notification controller
+    NotificationController.setDatabasePool(pool);
+    
+    // Initialize email service
+    emailService.initialize({
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: process.env.SMTP_PORT || 587,
+      secure: process.env.SMTP_SECURE === 'true' || false,
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+      from: process.env.SMTP_FROM || 'noreply@dashboardbuilder.com',
+      fromName: process.env.SMTP_FROM_NAME || 'Dashboard Builder'
+    });
+    
     console.log('✅ Dashboard System initialized successfully');
   } catch (error) {
     console.error('❌ Failed to initialize Dashboard System:', error);
@@ -178,6 +199,7 @@ app.use('/api/datasource', databaseRoutes);
 app.use('/api/data-management', dataManagementRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/dashboards', dashboardRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Database Connection Management API routes
 app.use('/api/database-connections', databaseConnectionRoutes);

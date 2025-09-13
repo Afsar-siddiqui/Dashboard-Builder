@@ -37,18 +37,19 @@ class DashboardShare {
       
       // Optional fields - either user or organization must be specified
       request.input('sharedWithUserId', sql.Int, shareData.sharedWithUserId || null);
+      request.input('sharedWithRoleId', sql.Int, shareData.sharedWithRoleId || null);
       request.input('sharedWithOrganizationId', sql.Int, shareData.sharedWithOrganizationId || null);
       request.input('expiresAt', sql.DateTime2, shareData.expiresAt || null);
       request.input('isActive', sql.Bit, shareData.isActive !== undefined ? shareData.isActive : true);
 
       const result = await request.query(`
         INSERT INTO dashboard_shares (
-          dashboard_id, shared_with_user_id, shared_with_organization_id,
+          dashboard_id, shared_with_user_id, shared_with_role_id, shared_with_organization_id,
           permission_type, shared_by, expires_at, is_active
         )
         OUTPUT INSERTED.*
         VALUES (
-          @dashboardId, @sharedWithUserId, @sharedWithOrganizationId,
+          @dashboardId, @sharedWithUserId, @sharedWithRoleId, @sharedWithOrganizationId,
           @permissionType, @sharedBy, @expiresAt, @isActive
         )
       `);
