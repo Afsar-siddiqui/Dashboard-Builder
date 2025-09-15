@@ -17,11 +17,12 @@ const rateLimiter = require('./middleware/rateLimiter');
 // Import database connection management
 const DatabaseConnectionService = require('./services/DatabaseConnectionService');
 const DatabaseConnectionController = require('./controllers/DatabaseConnectionController');
-const { router: databaseConnectionRoutes, setController } = require('./routes/databaseConnections');
+const { router: databaseConnectionRoutes, setController, setAuthMiddleware: setDatabaseConnectionAuth } = require('./routes/databaseConnections');
 
 // Import existing routes
-const databaseRoutes = require('./routes/database');
+const { router: databaseRoutes, setAuthMiddleware: setDatabaseAuth } = require('./routes/database');
 const dataManagementRoutes = require('./routes/dataManagement');
+const { router: apidatasourceRoutes, setAuthMiddleware: setApiDatasourceAuth } = require('./routes/apiDatasource');
 
 // Import authentication system
 const AuthController = require('./controllers/authController');
@@ -93,6 +94,13 @@ async function initializeAuthentication(database) {
     
     // Set the controller and middleware in the auth routes
     setAuthController(authController, authMiddleware, pool);
+    
+    // Set the authentication middleware in the API datasource routes
+    setApiDatasourceAuth(authMiddleware);
+    
+    // Set the authentication middleware in the database routes
+    setDatabaseAuth(authMiddleware);
+    setDatabaseConnectionAuth(authMiddleware);
     
     console.log('✅ Authentication System initialized successfully');
   } catch (error) {
@@ -196,6 +204,7 @@ app.get('/health', (req, res) => {
 
 // API routes
 app.use('/api/datasource', databaseRoutes);
+app.use('/api/api-datasource', apidatasourceRoutes);
 app.use('/api/data-management', dataManagementRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/dashboards', dashboardRoutes);

@@ -4,7 +4,7 @@
 
 export const environment = {
   production: false,
-  apiUrl:  'http://localhost:3000/api',//'http://192.168.1.51:3000/api',
+  apiUrl:  'http://localhost:3000/api', //'https://dashboard_builder_api.dcctz.com/api', 
   baseUrl: 'http://localhost:4200',
   appName: 'Dashboard Builder',
   appVersion: '1.0.0',

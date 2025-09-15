@@ -1,0 +1,240 @@
+<div class="file-upload-management-container">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h4 class="mb-1">File Upload Management</h4>
+      <p class="text-muted mb-0">Upload and manage files for data processing</p>
+    </div>
+    <button class="btn btn-primary" 
+            (click)="showNewUploadForm()"
+            [disabled]="loading">
+      <i class="fas fa-plus me-2"></i>Upload Files
+    </button>
+  </div>
+
+  <!-- Error Alert -->
+  <div class="alert alert-danger" *ngIf="error" role="alert">
+    <i class="fas fa-exclamation-triangle me-2"></i>
+    {{ error }}
+    <button type="button" class="btn-close" (click)="error = null" aria-label="Close"></button>
+  </div>
+
+  <!-- Loading Spinner -->
+  <div class="text-center py-4" *ngIf="loading && !showUploadForm">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-2 text-muted">Loading file uploads...</p>
+  </div>
+
+  <!-- Upload Form -->
+  <div class="upload-form" *ngIf="showUploadForm">
+    <div class="card border-primary">
+      <div class="card-header bg-primary text-white">
+        <h6 class="mb-0">
+          <i class="fas fa-cloud-upload-alt me-2"></i>
+          {{ isEditing ? 'Edit File Upload' : 'Upload Files' }}
+        </h6>
+      </div>
+      <div class="card-body">
+        <form (ngSubmit)="uploadFiles()" #uploadForm="ngForm">
+          <div class="row">
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Upload Name *</label>
+                <input type="text" 
+                       class="form-control" 
+                       [(ngModel)]="newUpload.name"
+                       name="name"
+                       required
+                       placeholder="My File Upload">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Description</label>
+                <textarea class="form-control" 
+                          [(ngModel)]="newUpload.description"
+                          name="description"
+                          rows="2"
+                          placeholder="Brief description of this file upload"></textarea>
+              </div>
+            </div>
+            
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Select Files *</label>
+                <input type="file" 
+                       class="form-control" 
+                       (change)="onFileSelected($event)"
+                       multiple
+                       accept=".csv,.xlsx,.xls,.json,.xml,.pdf,.jpg,.jpeg,.png,.gif">
+                <small class="text-muted">Supported formats: CSV, Excel, JSON, XML, PDF, Images</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- Selected Files -->
+          <div class="mb-4" *ngIf="selectedFiles.length > 0">
+            <h6 class="mb-3">Selected Files</h6>
+            <div class="selected-files">
+              <div class="file-item" *ngFor="let file of selectedFiles; let i = index">
+                <div class="d-flex align-items-center">
+                  <i class="fas fa-file me-2 text-primary"></i>
+                  <div class="file-info flex-grow-1">
+                    <div class="file-name">{{ file.name }}</div>
+                    <small class="text-muted">{{ getFileSize(file.size) }}</small>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline-danger" 
+                          (click)="removeFile(i)">
+                    <i class="fas fa-times"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upload Progress -->
+          <div class="mb-4" *ngIf="uploadProgress.length > 0">
+            <h6 class="mb-3">Upload Progress</h6>
+            <div class="upload-progress">
+              <div class="progress-item" *ngFor="let progress of uploadProgress">
+                <div class="d-flex align-items-center mb-2">
+                  <i class="fas fa-file me-2 text-primary"></i>
+                  <div class="file-name flex-grow-1">{{ progress.fileName }}</div>
+                  <span class="badge" 
+                        [ngClass]="getProgressBarClass(progress.status)">
+                    {{ progress.status | titlecase }}
+                  </span>
+                </div>
+                <div class="progress mb-2">
+                  <div class="progress-bar" 
+                       [ngClass]="getProgressBarClass(progress.status)"
+                       [style.width.%]="progress.progress"
+                       role="progressbar">
+                    {{ progress.progress }}%
+                  </div>
+                </div>
+                <div class="text-danger small" *ngIf="progress.error">
+                  <i class="fas fa-exclamation-triangle me-1"></i>
+                  {{ progress.error }}
+                </div>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" 
+                    (click)="clearUploadProgress()">
+              Clear Progress
+            </button>
+          </div>
+
+          <!-- Form Actions -->
+          <div class="text-end">
+            <button type="button" class="btn btn-secondary me-2" 
+                    (click)="cancelUploadForm()"
+                    [disabled]="uploading">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary" 
+                    [disabled]="uploading || selectedFiles.length === 0">
+              <span *ngIf="uploading" class="spinner-border spinner-border-sm me-2" role="status"></span>
+              <i *ngIf="!uploading" class="fas fa-cloud-upload-alt me-2"></i>
+              {{ uploading ? 'Uploading...' : 'Upload Files' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- File Uploads List -->
+  <div class="uploads-list" *ngIf="!showUploadForm">
+    <div class="row" *ngIf="fileUploads.length > 0">
+      <div class="col-12" *ngFor="let upload of fileUploads">
+        <div class="card mb-3">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="upload-info flex-grow-1">
+                <div class="d-flex align-items-center mb-2">
+                  <i [class]="getFileTypeIcon(upload.fileType)" 
+                     class="me-2 text-primary"></i>
+                  <h6 class="mb-0 me-3">{{ upload.name }}</h6>
+                  <span class="badge bg-secondary">
+                    {{ getFileTypeLabel(upload.fileType) }}
+                  </span>
+                </div>
+                <p class="text-muted mb-2" *ngIf="upload.description">{{ upload.description }}</p>
+                <div class="upload-details">
+                  <small class="text-muted me-3">
+                    <i class="fas fa-file me-1"></i>{{ upload.fileName }}
+                  </small>
+                  <small class="text-muted me-3">
+                    <i class="fas fa-weight me-1"></i>{{ getFileSize(upload.fileSize) }}
+                  </small>
+                  <small class="text-muted me-3">
+                    <i class="fas fa-calendar me-1"></i>{{ upload.createdAt | date:'short' }}
+                  </small>
+                  <span class="badge" 
+                        [ngClass]="getProcessingStatusClass(upload)">
+                    {{ getProcessingStatusText(upload) }}
+                  </span>
+                </div>
+                <div class="mt-2" *ngIf="upload.processedAt">
+                  <small class="text-muted">
+                    <i class="fas fa-check-circle me-1"></i>
+                    Processed: {{ upload.processedAt | date:'short' }}
+                  </small>
+                </div>
+                <div class="mt-2" *ngIf="upload.processingError">
+                  <small class="text-danger">
+                    <i class="fas fa-exclamation-triangle me-1"></i>
+                    Error: {{ upload.processingError }}
+                  </small>
+                </div>
+              </div>
+              
+              <div class="upload-actions">
+                <div class="btn-group" role="group">
+                  <button class="btn btn-sm btn-outline-primary" 
+                          (click)="downloadFile(upload)"
+                          [disabled]="loading"
+                          title="Download File">
+                    <i class="fas fa-download"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-warning" 
+                          (click)="editUpload(upload)"
+                          [disabled]="loading"
+                          title="Edit Upload">
+                    <i class="fas fa-edit"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-info" 
+                          (click)="processFile(upload)"
+                          [disabled]="loading || upload.isProcessed"
+                          title="Process File">
+                    <i class="fas fa-cogs"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger" 
+                          (click)="deleteFileUpload(upload.id!)"
+                          [disabled]="loading"
+                          title="Delete Upload">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Empty State -->
+    <div class="empty-state" *ngIf="fileUploads.length === 0 && !loading">
+      <div class="text-center py-5">
+        <i class="fas fa-cloud-upload-alt text-muted mb-3" style="font-size: 3rem;"></i>
+        <h5 class="text-muted">No File Uploads</h5>
+        <p class="text-muted">Upload files to start processing your data.</p>
+        <button class="btn btn-primary" (click)="showNewUploadForm()">
+          <i class="fas fa-plus me-2"></i>Upload Your First File
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

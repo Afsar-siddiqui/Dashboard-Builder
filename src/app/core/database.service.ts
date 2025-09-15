@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { map, catchError, timeout, tap } from 'rxjs/operators';
+import { ConfigService } from './config.service';
 
 export interface DatabaseConnection {
   id?: string;
@@ -71,7 +72,7 @@ export interface StoredQuery {
   providedIn: 'root'
 })
 export class DatabaseService {
-  private apiBaseUrl = 'http://localhost:3000/api';
+  private apiBaseUrl = '';
   private connectionsSubject = new BehaviorSubject<DatabaseConnection[]>([]);
   private queryHistorySubject = new BehaviorSubject<QueryResult[]>([]);
 
@@ -79,7 +80,8 @@ export class DatabaseService {
   public readonly connections$ = this.connectionsSubject.asObservable();
   public readonly queryHistory$ = this.queryHistorySubject.asObservable();
 
-  constructor(private http: HttpClient) {
+  constructor(private http: HttpClient, private configService: ConfigService) {
+    this.apiBaseUrl = this.configService.apiUrl;
     this.loadConnections();
     this.loadQueryHistory();
   }

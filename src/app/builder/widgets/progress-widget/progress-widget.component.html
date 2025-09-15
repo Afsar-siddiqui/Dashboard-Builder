@@ -1,50 +1,65 @@
-<div class="progress-widget" [ngStyle]="getContainerStyles()">
-  <div class="progress-header">
-    <h6 class="progress-title">{{ config.title }}</h6>
-  </div>
+<div class="progress-widget h-100 d-flex flex-column" [ngStyle]="getContainerStyles()">
 
-  <div class="progress-content">
-    <div *ngFor="let item of progressItems" class="progress-item">
+  <!-- Progress Content -->
+  <div class="progress-content flex-grow-1">
+    <div *ngFor="let item of progressItems; let i = index" class="progress-item mb-3">
       <!-- Progress Label and Value -->
-      <div class="progress-info" *ngIf="config.showLabel || config.showValue || config.showPercentage">
-        <div class="progress-label" *ngIf="config.showLabel">
+      <div class="progress-info d-flex justify-content-between align-items-center mb-2" 
+           *ngIf="config.showLabel || config.showValue || config.showPercentage">
+        <div class="progress-label" *ngIf="config.showLabel" [style.color]="config.textColor">
           {{ item.label }}
         </div>
-        <div class="progress-values" *ngIf="config.showValue || config.showPercentage">
-          <span *ngIf="config.showValue" class="progress-value">
+        <div class="progress-values d-flex gap-2" *ngIf="config.showValue || config.showPercentage">
+          <span *ngIf="config.showValue" class="progress-value badge bg-secondary" [style.color]="config.textColor">
             {{ item.value }}/{{ item.max }}
           </span>
-          <span *ngIf="config.showPercentage" class="progress-percentage">
+          <span *ngIf="config.showPercentage" class="progress-percentage badge bg-primary" [style.color]="config.textColor">
             {{ item.percentage.toFixed(1) }}%
           </span>
         </div>
       </div>
 
       <!-- Progress Bar -->
-      <div class="progress" [style.height.px]="config.height" [style.border-radius.px]="config.borderRadius">
+      <div class="progress" 
+           [style.height.px]="config.height" 
+           [style.border-radius.px]="config.borderRadius"
+           [style.background-color]="'rgba(0,0,0,0.1)'">
         <div [class]="getProgressBarClasses()"
              [ngStyle]="getProgressBarStyles(item.color)"
              [style.width.%]="item.percentage"
              role="progressbar"
              [attr.aria-valuenow]="item.value"
              [attr.aria-valuemin]="0"
-             [attr.aria-valuemax]="item.max">
+             [attr.aria-valuemax]="item.max"
+             [attr.aria-label]="item.label + ': ' + item.percentage.toFixed(1) + '% complete'">
         </div>
       </div>
 
       <!-- Description -->
-      <div *ngIf="config.showDescription && item.description" class="progress-description">
+      <div *ngIf="config.showDescription && item.description" 
+           class="progress-description mt-1 small" 
+           [style.color]="config.textColor">
         {{ item.description }}
       </div>
     </div>
   </div>
 
   <!-- Empty State -->
-  <div *ngIf="!data || data.length === 0" class="empty-state">
-    <div class="empty-state-content">
-      <i class="fas fa-tasks text-muted mb-3"></i>
-      <h6 class="text-muted">No Progress Data</h6>
-      <p class="text-muted small">Add data to show progress bars</p>
+  <div *ngIf="!data || data.length === 0" class="empty-state d-flex align-items-center justify-content-center h-100">
+    <div class="empty-state-content text-center">
+      <i class="fas fa-tasks text-muted mb-3" style="font-size: 2rem;"></i>
+      <h6 class="text-muted mb-2">No Progress Data</h6>
+      <p class="text-muted small mb-0">Add data to show progress bars</p>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="data && data.length === 0 && !progressItems.length" class="loading-state d-flex align-items-center justify-content-center h-100">
+    <div class="loading-content text-center">
+      <div class="spinner-border text-primary mb-2" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+      <p class="text-muted small mb-0">Loading progress data...</p>
     </div>
   </div>
 </div>

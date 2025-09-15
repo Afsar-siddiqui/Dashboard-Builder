@@ -66,38 +66,88 @@ export class TableWidgetComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnInit() {
     this.updateProperties();
-    this.processData();
+    //this.processData();
   }
 
   ngOnChanges(changes: SimpleChanges) {
-    if (changes['widget'] || changes['data']) {
-      this.updateProperties();
+    console.log('Table widget ngOnChanges triggered:', Object.keys(changes));
+    
+    // Only process data if data binding configuration changed
+    if (changes['data']) {
+      console.log('Table widget: Data input changed, processing data');
       this.processData();
     }
+    
+    // Check if widget data binding configuration changed
+    if (changes['widget']) {
+      // Always update properties when widget changes
+      this.updateProperties();
+    }
+  }
+
+  /**
+   * Check if only UI properties changed (not data binding related)
+   */
+  private onlyUIPropertiesChanged(previousWidget: any, currentWidget: any): boolean {
+    if (!previousWidget || !currentWidget) {
+      return false;
+    }
+
+    const prevProps = previousWidget.properties || {};
+    const currProps = currentWidget.properties || {};
+
+    // List of UI-only properties that don't require data processing
+    const uiOnlyProperties = [
+      'showHeaders',
+      'enablePagination',
+      'rowsPerPage',
+      'enableSorting',
+      'enableColumnSelection',
+      'enableColumnReorder',
+      'title',
+      'columnVisibility',
+      'columnOrder',
+      'columnAlignment',
+      'columnColors'
+    ];
+
+    // Check if only UI properties changed
+    for (const prop of uiOnlyProperties) {
+      if (JSON.stringify(prevProps[prop]) !== JSON.stringify(currProps[prop])) {
+        // Check if data binding is the same
+        const prevDataBinding = previousWidget.dataBinding;
+        const currDataBinding = currentWidget.dataBinding;
+        
+        if (JSON.stringify(prevDataBinding) === JSON.stringify(currDataBinding)) {
+          return true; // Only UI properties changed, data binding is the same
+        }
+      }
+    }
+
+    return false;
   }
 
   updateProperties() {
     if (this.widget) {
-      this.showHeaders = this.widget.showHeaders !== false;
-      this.enablePagination = this.widget.enablePagination !== false;
-      this.rowsPerPage = this.widget.rowsPerPage || 10;
-      this.enableSorting = this.widget.enableSorting !== false;
-      this.enableColumnSelection = this.widget.enableColumnSelection !== false;
-      this.enableColumnReorder = this.widget.enableColumnReorder !== false;
+      this.showHeaders = this.widget.properties.showHeaders !== false;
+      this.enablePagination = this.widget.properties.enablePagination !== false;
+      this.rowsPerPage = this.widget.properties.rowsPerPage || 10;
+      this.enableSorting = this.widget.properties.enableSorting !== false;
+      this.enableColumnSelection = this.widget.properties.enableColumnSelection !== false;
+      this.enableColumnReorder = this.widget.properties.enableColumnReorder !== false;
       
       // Update title if provided
       if (this.widget.title) {
         this.title = this.widget.title;
       }
       
-      // Force re-render of table when properties change
-      this.processData();
+      // Update pagination when properties change
       this.updatePagination();
     }
   }
 
   processData() {
-    console.log('Processing table widget:', this.widget);
+    console.log('Processing table widget data - API call may be triggered:', this.widget);
     
     if (this.widget && this.widget.dataBinding) {
       const dataBinding = this.widget.dataBinding;
@@ -151,6 +201,7 @@ export class TableWidgetComponent implements OnInit, OnChanges, OnDestroy {
   getDataFromDatabase() {
     if (!this.widget.dataBinding) return;
     
+    console.log('Table widget: Making database API call');
     const dataBinding = this.widget.dataBinding;
     const queryId = dataBinding.bindingConfig.dataSource.storedQueryId;
     
@@ -175,6 +226,7 @@ export class TableWidgetComponent implements OnInit, OnChanges, OnDestroy {
   getDataFromApi() {
     if (!this.widget.dataBinding) return;
     
+    console.log('Table widget: Making API call');
     const dataBinding = this.widget.dataBinding;
     const endpointId = dataBinding.dataSourceId;
     
@@ -431,7 +483,7 @@ export class TableWidgetComponent implements OnInit, OnChanges, OnDestroy {
   // Method to force refresh when widget properties change
   refreshTable() {
     this.updateProperties();
-    this.processData();
+    // Don't call processData() here - it should only be called when data binding changes
     this.updatePagination();
   }
 

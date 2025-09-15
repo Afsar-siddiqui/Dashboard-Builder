@@ -310,19 +310,19 @@ export class PermissionService {
         'dashboard.create', 'dashboard.read', 'dashboard.update', 'dashboard.delete', 'dashboard.share', 'dashboard.publish',
         'datasource.create', 'datasource.read', 'datasource.update', 'datasource.delete', 'datasource.test',
         'organization.create', 'organization.read', 'organization.update', 'organization.delete', 'organization.manage_members',
-        'system.admin', 'system.audit', 'system.settings'
+        'system.admin', 'system.audit', 'system.settings',
       ],
       'admin': [
         'user.create', 'user.read', 'user.update', 'user.delete', 'user.manage_roles',
         'dashboard.create', 'dashboard.read', 'dashboard.update', 'dashboard.delete', 'dashboard.share', 'dashboard.publish',
         'datasource.create', 'datasource.read', 'datasource.update', 'datasource.delete', 'datasource.test',
         'organization.create', 'organization.read', 'organization.update', 'organization.delete', 'organization.manage_members',
-        'system.audit', 'system.settings'
+        'system.audit', 'system.settings',
       ],
       'power_user': [
         'user.read',
         'dashboard.create', 'dashboard.read', 'dashboard.update', 'dashboard.delete', 'dashboard.share',
-        'datasource.create', 'datasource.read', 'datasource.update', 'datasource.delete', 'datasource.test'
+        'datasource.create', 'datasource.read', 'datasource.update', 'datasource.delete', 'datasource.test',
       ],
       'viewer': [
         'user.read',

@@ -12,6 +12,33 @@ const rateLimiter = require('../middleware/rateLimiter');
 // Import the operational database controller for testing connections
 const databaseController = require('../controllers/databaseController');
 
+// Authentication middleware instance (will be set when database is available)
+let authMiddleware;
+
+/**
+ * Set authentication middleware
+ * @param {AuthMiddleware} middleware - Authentication middleware instance
+ */
+function setAuthMiddleware(middleware) {
+  authMiddleware = middleware;
+}
+
+/**
+ * Authentication wrapper function
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Next middleware function
+ */
+function authenticate(req, res, next) {
+  if (!authMiddleware) {
+    return res.status(503).json({
+      success: false,
+      message: 'Authentication service not initialized'
+    });
+  }
+  authMiddleware.authenticate(req, res, next);
+}
+
 // Rate limiting for different operations
 const createRateLimit = rateLimiter.createGeneralLimiter();
 const testRateLimit = rateLimiter.createGeneralLimiter();
@@ -29,7 +56,7 @@ function setController(controller) {
 }
 
 // Initialize database table
-router.post('/initialize', createRateLimit, async (req, res) => {
+router.post('/initialize', authenticate, createRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -41,7 +68,7 @@ router.post('/initialize', createRateLimit, async (req, res) => {
 });
 
 // Create new database connection
-router.post('/', createRateLimit, async (req, res) => {
+router.post('/', authenticate, createRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -53,7 +80,7 @@ router.post('/', createRateLimit, async (req, res) => {
 });
 
 // Get all database connections with optional filtering
-router.get('/', generalRateLimit, async (req, res) => {
+router.get('/', authenticate, generalRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -65,7 +92,7 @@ router.get('/', generalRateLimit, async (req, res) => {
 });
 
 // Get database connection by ID
-router.get('/:id', generalRateLimit, async (req, res) => {
+router.get('/:id', authenticate, generalRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -77,7 +104,7 @@ router.get('/:id', generalRateLimit, async (req, res) => {
 });
 
 // Update database connection
-router.put('/:id', createRateLimit, async (req, res) => {
+router.put('/:id', authenticate, createRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -89,7 +116,7 @@ router.put('/:id', createRateLimit, async (req, res) => {
 });
 
 // Delete database connection
-router.delete('/:id', createRateLimit, async (req, res) => {
+router.delete('/:id', authenticate, createRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -101,13 +128,19 @@ router.delete('/:id', createRateLimit, async (req, res) => {
 });
 
 // Test database connection
-router.post('/test', testRateLimit, async (req, res) => {
+router.post('/test', authenticate, testRateLimit, async (req, res) => {
   // Use the operational database controller for testing connections
   await databaseController.testConnection(req, res);
 });
 
+// Test database connection by ID
+router.get('/test/:connectionId', authenticate, testRateLimit, async (req, res) => {
+  // Use the operational database controller for testing connections by ID
+  await databaseController.testConnectionById(req, res);
+});
+
 // Activate database connection
-router.post('/:id/activate', createRateLimit, async (req, res) => {
+router.post('/:id/activate', authenticate, createRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -119,7 +152,7 @@ router.post('/:id/activate', createRateLimit, async (req, res) => {
 });
 
 // Deactivate database connection
-router.post('/:id/deactivate', createRateLimit, async (req, res) => {
+router.post('/:id/deactivate', authenticate, createRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -131,7 +164,7 @@ router.post('/:id/deactivate', createRateLimit, async (req, res) => {
 });
 
 // Get connection statistics
-router.get('/stats/overview', generalRateLimit, async (req, res) => {
+router.get('/stats/overview', authenticate, generalRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -143,7 +176,7 @@ router.get('/stats/overview', generalRateLimit, async (req, res) => {
 });
 
 // Export connections to JSON
-router.get('/export/json', generalRateLimit, async (req, res) => {
+router.get('/export/json', authenticate, generalRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -155,7 +188,7 @@ router.get('/export/json', generalRateLimit, async (req, res) => {
 });
 
 // Import connections from JSON
-router.post('/import/json', createRateLimit, async (req, res) => {
+router.post('/import/json', authenticate, createRateLimit, async (req, res) => {
   if (!DatabaseConnectionController) {
     return res.status(500).json({
       success: false,
@@ -190,5 +223,6 @@ router.get('/health', (req, res) => {
 
 module.exports = {
   router,
-  setController
+  setController,
+  setAuthMiddleware
 };

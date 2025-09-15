@@ -41,49 +41,6 @@ export class SidebarComponent implements OnInit, OnDestroy {
       permissions: ['dashboard.read']
     },
     {
-      id: 'dashboard-management',
-      label: 'My Dashboards',
-      icon: 'fas fa-th-large',
-      route: '/builder/dashboards',
-      permissions: ['dashboard.read']
-    },
-    {
-      id: 'data-sources',
-      label: 'Data Sources',
-      icon: 'fas fa-database',
-      route: '/builder',
-      permissions: ['data.read']
-    },
-    {
-      id: 'widgets',
-      label: 'Widgets',
-      icon: 'fas fa-chart-bar',
-      children: [
-        {
-          id: 'charts',
-          label: 'Charts',
-          icon: 'fas fa-chart-line',
-          route: '/builder',
-          permissions: ['widget.read']
-        },
-        {
-          id: 'tables',
-          label: 'Tables',
-          icon: 'fas fa-table',
-          route: '/builder',
-          permissions: ['widget.read']
-        },
-        {
-          id: 'kpis',
-          label: 'KPIs',
-          icon: 'fas fa-bullseye',
-          route: '/builder',
-          permissions: ['widget.read']
-        }
-      ],
-      permissions: ['widget.read']
-    },
-    {
       id: 'dashboards',
       label: 'Dashboards',
       icon: 'fas fa-th-large',
@@ -92,14 +49,14 @@ export class SidebarComponent implements OnInit, OnDestroy {
           id: 'my-dashboards',
           label: 'My Dashboards',
           icon: 'fas fa-user',
-          route: '/builder',
+          route: '/builder/dashboards',
           permissions: ['dashboard.read']
         },
         {
           id: 'shared-dashboards',
           label: 'Shared Dashboards',
           icon: 'fas fa-share-alt',
-          route: '/builder',
+          route: '/builder/shared',
           permissions: ['dashboard.read']
         },
         {
@@ -113,22 +70,58 @@ export class SidebarComponent implements OnInit, OnDestroy {
       permissions: ['dashboard.read']
     },
     {
+      id: 'data-management',
+      label: 'Data Management',
+      icon: 'fas fa-database',
+      route: '/builder/data-management',
+      permissions: ['datasource.read']
+    },
+    {
+      id: 'widgets',
+      label: 'Widgets',
+      icon: 'fas fa-chart-bar',
+      children: [
+        {
+          id: 'charts',
+          label: 'Charts',
+          icon: 'fas fa-chart-line',
+          route: '/builder/widgets/charts',
+          permissions: ['widget.read']
+        },
+        {
+          id: 'tables',
+          label: 'Tables',
+          icon: 'fas fa-table',
+          route: '/builder/widgets/tables',
+          permissions: ['widget.read']
+        },
+        {
+          id: 'kpis',
+          label: 'KPIs',
+          icon: 'fas fa-bullseye',
+          route: '/builder/widgets/kpis',
+          permissions: ['widget.read']
+        }
+      ],
+      permissions: ['widget.read']
+    },
+    {
       id: 'analytics',
       label: 'Analytics',
-      icon: 'fas fa-analytics',
+      icon: 'fas fa-chart-pie',
       children: [
         {
           id: 'reports',
           label: 'Reports',
           icon: 'fas fa-file-alt',
-          route: '/builder',
+          route: '/builder/analytics/reports',
           permissions: ['analytics.read']
         },
         {
           id: 'insights',
           label: 'Insights',
           icon: 'fas fa-lightbulb',
-          route: '/builder',
+          route: '/builder/analytics/insights',
           permissions: ['analytics.read']
         }
       ],
@@ -157,14 +150,14 @@ export class SidebarComponent implements OnInit, OnDestroy {
           id: 'system-settings',
           label: 'System Settings',
           icon: 'fas fa-cog',
-          route: '/builder',
+          route: '/admin/system-settings',
           permissions: ['system.admin']
         },
         {
           id: 'audit-logs',
           label: 'Audit Logs',
           icon: 'fas fa-clipboard-list',
-          route: '/builder',
+          route: '/admin/audit-logs',
           permissions: ['system.audit']
         }
       ],
@@ -263,7 +256,17 @@ export class SidebarComponent implements OnInit, OnDestroy {
 
   isMenuItemActive(menuItem: MenuItem): boolean {
     if (menuItem.route) {
-      return this.currentRoute.startsWith(menuItem.route);
+      // For exact matches, check if current route exactly matches
+      if (this.currentRoute === menuItem.route) {
+        return true;
+      }
+      // For partial matches, ensure it's not just a prefix
+      if (this.currentRoute.startsWith(menuItem.route)) {
+        // Check if the next character is a slash or end of string
+        const nextChar = this.currentRoute.charAt(menuItem.route.length);
+        return nextChar === '/' || nextChar === '' || nextChar === '?';
+      }
+      return false;
     }
     if (menuItem.children) {
       return menuItem.children.some(child => this.isMenuItemActive(child));
@@ -289,5 +292,9 @@ export class SidebarComponent implements OnInit, OnDestroy {
 
   isSubmenuExpanded(menuId: string): boolean {
     return this.expandedMenus.has(menuId);
+  }
+
+  trackByMenuItemId(index: number, item: MenuItem): string {
+    return item.id;
   }
 }

@@ -1,0 +1,26 @@
+<div class="heatmap-widget h-100 d-flex flex-column">
+  
+  <!-- Chart Container -->
+  <div class="chart-container flex-grow-1 position-relative">
+    <div #chartContainer class="chart-wrapper"></div>
+    
+    <!-- Loading State -->
+    <div class="loading-overlay d-flex align-items-center justify-content-center h-100" *ngIf="!data || data.length === 0">
+      <div class="text-center">
+        <div class="spinner-border text-primary mb-2" role="status">
+          <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="text-muted mb-0">Loading heatmap data...</p>
+      </div>
+    </div>
+
+    <!-- No Data State -->
+    <div class="no-data-overlay d-flex align-items-center justify-content-center h-100" *ngIf="data && data.length === 0">
+      <div class="text-center">
+        <i class="fas fa-chart-area fa-3x text-muted mb-3"></i>
+        <p class="text-muted mb-0">No data available</p>
+        <small class="text-muted">Configure data binding to display heatmap</small>
+      </div>
+    </div>
+  </div>
+</div>

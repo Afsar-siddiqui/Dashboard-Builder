@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
 import { GridsterConfig, GridsterItem } from 'angular-gridster2';
 import { DashboardStateService } from '../../core/dashboard-state.service';
@@ -204,10 +204,6 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   /** Subscription management for cleanup */
   private subscription = new Subscription();
-
-  // Performance and loading states
-  /** Flag indicating if data is currently loading */
-  isDataLoading: boolean = false;
   
   /** Error message from data loading operations */
   dataLoadError: string | null = null;
@@ -307,7 +303,8 @@ export class ShellComponent implements OnInit, OnDestroy {
     private readonly http: HttpClient,
     private readonly permissionService: PermissionService,
     private readonly authService: AuthService,
-    private readonly dashboardService: DashboardService
+    private readonly dashboardService: DashboardService,
+    private readonly cdr: ChangeDetectorRef
   ) {
     this.selectedDs = this.dataSources.getSelected();
     if (!this.selectedDs) {
@@ -1075,9 +1072,63 @@ export class ShellComponent implements OnInit, OnDestroy {
         //this.refreshTableColumns();
       }
       
+      // Force widget update for gauge widgets
+      if (this.selectedItem['type'] === 'gauge') {
+        this.forceGaugeWidgetUpdate();
+      }
+      
+      // Force widget update for heatmap widgets
+      if (this.selectedItem['type'] === 'heatmap') {
+        this.forceHeatmapWidgetUpdate();
+      }
+      
+      // Force widget update for progress widgets
+      if (this.selectedItem['type'] === 'progress') {
+        this.forceProgressWidgetUpdate();
+      }
+      
       // Mark as having unsaved changes
       this.hasUnsavedChanges = true;
     }
+  }
+
+  /**
+   * Force update gauge widget when properties change
+   */
+  private forceGaugeWidgetUpdate(): void {
+    // Use setTimeout to ensure the DOM has updated
+    setTimeout(() => {
+      const gaugeWidget = document.querySelector('app-gauge-widget');
+      if (gaugeWidget && (gaugeWidget as any).forceUpdate) {
+        (gaugeWidget as any).forceUpdate();
+      }
+    }, 100);
+  }
+
+  /**
+   * Force update heatmap widget when properties change
+   */
+  private forceHeatmapWidgetUpdate(): void {
+    // Use setTimeout to ensure the DOM has updated
+    setTimeout(() => {
+      const heatmapWidget = document.querySelector('app-heatmap-widget');
+      if (heatmapWidget && (heatmapWidget as any).forceUpdate) {
+        (heatmapWidget as any).forceUpdate();
+      }
+    }, 100);
+  }
+
+  /**
+   * Force update progress widget when properties change
+   */
+  private forceProgressWidgetUpdate(): void {
+    // Use setTimeout to ensure the DOM has updated
+    setTimeout(() => {
+      const progressWidget = document.querySelector('app-progress-widget');
+      if (progressWidget && (progressWidget as any).forceUpdate) {
+        (progressWidget as any).forceUpdate();
+      }
+    }, 100);
   }
 
   /**
@@ -1135,6 +1186,27 @@ export class ShellComponent implements OnInit, OnDestroy {
             sortable: true
           }));
         }
+      }
+      
+      // Apply column ordering if columnOrder is defined
+      if (this.selectedItem['columnOrder'] && this.selectedItem['columnOrder'].length > 0) {
+        const columnOrder = this.selectedItem['columnOrder'];
+        this._tableColumns.sort((a, b) => {
+          const aIndex = columnOrder.indexOf(a.key);
+          const bIndex = columnOrder.indexOf(b.key);
+          
+          // If both columns are in the order array, sort by their position
+          if (aIndex !== -1 && bIndex !== -1) {
+            return aIndex - bIndex;
+          }
+          
+          // If only one column is in the order array, prioritize it
+          if (aIndex !== -1) return -1;
+          if (bIndex !== -1) return 1;
+          
+          // If neither column is in the order array, maintain original order
+          return 0;
+        });
       }
     }
     return this._tableColumns;
@@ -1221,11 +1293,18 @@ export class ShellComponent implements OnInit, OnDestroy {
         columnOrder.splice(event.currentIndex, 0, movedColumn);
         this.selectedItem['columnOrder'] = columnOrder;
       }
+
       
       // Update order property in the local array
-      this._tableColumns.forEach((col, index) => {
+      /* this._tableColumns.forEach((col, index) => {
         col.order = index;
-      });
+      }); */
+      
+      // Clear the cached columns to force regeneration with new order
+      this.refreshTableColumns();
+      
+      // Trigger change detection to update the UI immediately
+      this.cdr.detectChanges();
       
       this.onPropertyChange();
     }
@@ -1561,6 +1640,27 @@ export class ShellComponent implements OnInit, OnDestroy {
    * Unsubscribes from all subscriptions to prevent memory leaks
    * and ensure proper cleanup of resources.
    */
+  /**
+   * Export chart functionality
+   */
+  exportChart(): void {
+    if (!this.selectedItem) {
+      console.warn('No chart selected for export');
+      return;
+    }
+    
+    // For now, show a message that export is available
+    // In a real implementation, you would access the chart component directly
+    const format = this.selectedItem['properties']['exportFormat'] || 'png';
+    const quality = this.selectedItem['properties']['exportQuality'] || 2;
+    
+    console.log(`Exporting chart as ${format} with ${quality}x quality`);
+    
+    // You can implement the actual export logic here
+    // This would require accessing the ECharts instance directly
+    alert(`Chart export functionality is available!\nFormat: ${format.toUpperCase()}\nQuality: ${quality}x`);
+  }
+
   ngOnDestroy() {
     this.subscription.unsubscribe();
   }
@@ -1774,6 +1874,30 @@ export class ShellComponent implements OnInit, OnDestroy {
   }
 
   /**
+   * Checks if the given item is a heatmap widget
+   * 
+   * @param item - The item to check
+   * @returns True if the item is a heatmap widget, false otherwise
+   */
+  isHeatmapWidget(item: any): boolean {
+    return item['type'] === 'heatmap';
+  }
+
+  /**
+   * Check if the selected item is a gauge widget
+   */
+  isGaugeWidget(item: any): boolean {
+    return item['type'] === 'gauge';
+  }
+
+  /**
+   * Check if the selected item is a progress widget
+   */
+  isProgressWidget(item: any): boolean {
+    return item['type'] === 'progress';
+  }
+
+  /**
    * Gets the primary color for an item
    * 
    * @param item - The item to get the color for
@@ -1835,31 +1959,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     // This could update data in other widgets based on the filter
   }
 
-  /**
-   * Handles data binding creation events
-   * 
-   * Currently logs binding creation events. In a full implementation,
-   * this would set up the data flow between data sources and widgets.
-   * 
-   * @param binding - The binding object that was created
-   */
-  onBindingCreated(binding: any) {
-    console.log('Data binding created:', binding);
-    // TODO: Implement binding logic
-  }
-
-  /**
-   * Handles data binding removal events
-   * 
-   * Currently logs binding removal events. In a full implementation,
-   * this would clean up data connections and update affected widgets.
-   * 
-   * @param bindingId - The ID of the binding that was removed
-   */
-  onBindingRemoved(bindingId: string) {
-    console.log('Data binding removed:', bindingId);
-    // TODO: Implement binding removal logic
-  }
+  
 
   /**
    * Opens the template library modal
@@ -2031,6 +2131,22 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
   }
 
+  
+
+
+  /**
+   * Handles data binding creation events
+   * 
+   * Currently logs binding creation events. In a full implementation,
+   * this would set up the data flow between data sources and widgets.
+   * 
+   * @param binding - The binding object that was created
+   */
+  onBindingCreated(binding: any) {
+    console.log('Data binding created:', binding);
+    // TODO: Implement binding logic
+  }
+
   /**
    * Deletes a data binding
    * 
@@ -2040,7 +2156,8 @@ export class ShellComponent implements OnInit, OnDestroy {
    * @param bindingId - The ID of the binding to delete
    * @throws Error if binding deletion fails
    */
-  deleteDataBinding(bindingId: string): void {
+  onBindingRemoved(bindingId: string) {
+    console.log('Data binding removed:', bindingId);
     try {
       this.widgetDataBindingService.deleteBinding(bindingId);
       console.log('Data binding deleted:', bindingId);
@@ -2050,7 +2167,8 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
   }
 
-  /**
+
+    /**
    * Toggles the active state of a data binding
    * 
    * Enables or disables a binding using the widget data binding service
@@ -2060,15 +2178,16 @@ export class ShellComponent implements OnInit, OnDestroy {
    * @param isActive - Whether the binding should be active
    * @throws Error if binding state change fails
    */
-  toggleBindingActive(bindingId: string, isActive: boolean): void {
-    try {
-      this.widgetDataBindingService.setBindingActive(bindingId, isActive);
-      console.log('Binding active state changed:', bindingId, isActive);
-    } catch (error) {
-      console.error('Failed to toggle binding active state:', error);
-      throw error;
+    toggleBindingActive(bindingId: string, isActive: boolean): void {
+      try {
+        this.widgetDataBindingService.setBindingActive(bindingId, isActive);
+        console.log('Binding active state changed:', bindingId, isActive);
+      } catch (error) {
+        console.error('Failed to toggle binding active state:', error);
+        throw error;
+      }
     }
-  }
+
 
   /**
    * Helper method to safely get widget bindings
@@ -3059,234 +3178,9 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
   }
 
-  /**
-   * Views the data structure and sample data from a data source
-   * 
-   * Fetches and displays preview data from the selected data source,
-   * including column information and sample records. Updates the UI
-   * to show the data preview section and available fields for binding.
-   * 
-   * @param dataSourceType - The type of data source (api, database, file)
-   * @param dataSourceId - The ID of the data source to preview
-   */
-  async viewDataSourceData(dataSourceType: string, dataSourceId: string): Promise<void> {
-    if (!dataSourceId) {
-      console.error('No data source selected');
-      return;
-    }
+  
 
-    try {
-      // Set the selected data source for binding
-      this.newBindingSource = dataSourceId;
-      this.newBindingType = dataSourceType;
-      
-      this.showDataPreviewSection = true;
-      this.dataSourcePreview = null;
 
-      let data: any = null;
-      let columns: any[] = [];
-
-      if (dataSourceType === 'api') {
-        const endpoint = this.apiService.getEndpoints().find(ep => ep.id === dataSourceId);
-        if (endpoint) {
-          data = await this.fetchApiData(endpoint);
-          columns = this.extractColumnsFromData(data);
-        }
-      } else if (dataSourceType === 'database') {
-        // Use Observable-based method
-        this.databaseService.getConnections().subscribe(connections => {
-          const connection = connections.find(conn => conn.id === dataSourceId);
-          if (connection && connection.id) {
-            // For database, we'd typically execute a query to get sample data
-                          this.fetchDatabaseData(connection).then(dbData => {
-                data = dbData;
-                columns = this.extractColumnsFromData(data);
-                // Update the preview data
-                if (data && columns.length > 0) {
-                  this.dataSourcePreview = {
-                    type: Array.isArray(data) ? 'array' : typeof data,
-                    totalRows: Array.isArray(data) ? data.length : 1,
-                    columns: columns,
-                    sampleData: Array.isArray(data) ? data.slice(0, 3) : [data]
-                  };
-                  this.updateAvailableFields();
-                }
-              });
-          }
-        });
-      } else if (dataSourceType === 'file') {
-        const file = this.fileUploadService.getUploadHistory().find(f => f.fileName === dataSourceId);
-        if (file) {
-          data = file.data;
-          columns = this.extractColumnsFromData(data);
-        }
-      }
-
-      if (data && columns.length > 0) {
-        this.dataSourcePreview = {
-          type: Array.isArray(data) ? 'array' : typeof data,
-          totalRows: Array.isArray(data) ? data.length : 1,
-          columns: columns,
-          sampleData: Array.isArray(data) ? data.slice(0, 3) : [data]
-        };
-        
-        // Update available fields for dropdowns
-        this.updateAvailableFields();
-      } else {
-        this.dataSourcePreview = {
-          type: 'unknown',
-          totalRows: 0,
-          columns: [],
-          sampleData: []
-        };
-      }
-    } catch (error: any) {
-      console.error('Error viewing data source data:', error);
-      this.dataSourcePreview = {
-        type: 'error',
-        totalRows: 0,
-        columns: [],
-        sampleData: [],
-        error: error.message || 'Unknown error'
-      };
-    }
-  }
-
-  /**
-   * Gets a data preview for a data source
-   * 
-   * Retrieves sample data from the specified data source for preview purposes.
-   * This method is used to show users what data is available before creating bindings.
-   * 
-   * @param dataSourceType - The type of data source
-   * @param dataSourceId - The ID of the data source
-   * @returns Promise that resolves to preview data
-   */
-  private async getDataSourcePreview(dataSourceType: string, dataSourceId: string): Promise<any> {
-    try {
-      switch (dataSourceType) {
-        case 'api':
-          const endpoint = this.apiService.getEndpoint(dataSourceId);
-          if (endpoint) {
-            // Get sample data from the endpoint
-            return await this.fetchApiData(endpoint);
-          }
-          break;
-          
-        case 'database':
-          // Get sample data from database connection
-          console.log('Getting database preview for:', dataSourceId);
-          // This would need to be implemented in the database service
-          return this.getSampleDataForWidget('bar'); // Fallback to sample data
-          
-        case 'file':
-          // Get data from uploaded file
-          const files = this.fileUploadService.getUploadHistory();
-          const file = files.find(f => f.fileName === dataSourceId);
-          if (file && file.data) {
-            return file.data;
-          }
-          break;
-          
-        case 'computed':
-          // Show computed data structure
-          return this.getSampleDataForWidget('bar');
-          
-        default:
-          console.warn('Unknown data source type for preview:', dataSourceType);
-          return this.getSampleDataForWidget('bar');
-      }
-    } catch (error) {
-      console.error('Error getting data preview:', error);
-      throw error;
-    }
-    
-    return null;
-  }
-
-  // Show data preview to user
-  private showDataPreview(data: any, dataSourceType: string, dataSourceId: string): void {
-    try {
-      // Extract column information from the data
-      const columns = this.extractColumnsFromData(data);
-      const sampleRows = this.getSampleRows(data, 5); // Show first 5 rows
-      
-      // Create preview object
-      const preview = {
-        dataSourceType,
-        dataSourceId,
-        columns,
-        sampleRows,
-        totalRows: Array.isArray(data) ? data.length : 1,
-        dataStructure: this.analyzeDataStructure(data)
-      };
-      
-      // Store preview data for the template to display
-      this.dataSourcePreview = preview;
-      
-      // Show preview section
-      this.showDataPreviewSection = true;
-      
-      console.log('Data preview ready:', preview);
-      
-    } catch (error) {
-      console.error('Error showing data preview:', error);
-    }
-  }
-
-  // Extract column information from data
-  private extractColumnsFromData(data: any): any[] {
-    if (!data || !Array.isArray(data) || data.length === 0) {
-      return [];
-    }
-    
-    const firstRow = data[0];
-    if (typeof firstRow === 'object' && firstRow !== null) {
-      return Object.keys(firstRow).map(key => ({
-        name: key,
-        type: this.getDataType(firstRow[key]),
-        sampleValue: firstRow[key],
-        hasData: true
-      }));
-    }
-    
-    return [];
-  }
-
-  // Get sample rows from data
-  private getSampleRows(data: any, maxRows: number): any[] {
-    if (!Array.isArray(data)) {
-      return [data];
-    }
-    
-    return data.slice(0, Math.min(maxRows, data.length));
-  }
-
-  // Analyze data structure
-  private analyzeDataStructure(data: any): any {
-    if (!data) return { type: 'empty' };
-    
-    if (Array.isArray(data)) {
-      return {
-        type: 'array',
-        length: data.length,
-        itemType: data.length > 0 ? typeof data[0] : 'unknown'
-      };
-    }
-    
-    if (typeof data === 'object') {
-      return {
-        type: 'object',
-        keys: Object.keys(data),
-        keyCount: Object.keys(data).length
-      };
-    }
-    
-    return {
-      type: typeof data,
-      value: data
-    };
-  }
 
   // Get data type for a value
   private getDataType(value: any): string {
@@ -3560,6 +3454,12 @@ export class ShellComponent implements OnInit, OnDestroy {
     return Object.keys(firstRow).map(key => key).filter(key => typeof firstRow[key] === 'number');
   }
 
+  /* Text columns */
+  getTextColumns(): any[] {
+    const firstRow = this.selectedItem!['data'][0];
+    return Object.keys(firstRow).map(key => key).filter(key => typeof firstRow[key] === 'string');
+  }
+
 
 
   /**
@@ -3636,7 +3536,19 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   /* when KPI Widget Value Field is changed */
   addValueField(): void {
-    this.selectedItem!['valueField'] = this.selectedItem!['valueField'];
+    this.selectedItem!['properties']['valueField'] = this.selectedItem!['properties']['valueField'];
+    this.dashboardState.updateItem(this.selectedItem!);
+  }
+
+  /* when Progress Widget Max Value Field is changed */
+  addMaxValueField(): void {
+    this.selectedItem!['properties']['maxValueField'] = this.selectedItem!['properties']['maxValueField'];
+    this.dashboardState.updateItem(this.selectedItem!);
+  }
+
+  /* when Progress Widget Label Field is changed */
+  addLabelField(): void {
+    this.selectedItem!['properties']['labelField'] = this.selectedItem!['properties']['labelField'];
     this.dashboardState.updateItem(this.selectedItem!);
   }
 
@@ -3773,111 +3685,9 @@ export class ShellComponent implements OnInit, OnDestroy {
     console.log('Binding form cleared');
   }
 
-  // Immediately fetch and apply live data after binding creation
-  private async immediatelyApplyLiveData(bindingId: string): Promise<void> {
-    try {
-      console.log('Immediately applying live data for binding:', bindingId);
-      
-      // Get the binding
-      const binding = this.widgetDataBindingService.getBinding(bindingId);
-      if (!binding) {
-        console.error('Binding not found:', bindingId);
-        return;
-      }
 
-      // Show loading state
-      this.isDataLoading = true;
-      
-      // Fetch live data based on binding type
-      let liveData: any[] = [];
-      
-      switch (binding.dataSourceType) {
-        case 'api':
-          const endpoint = this.apiService.getEndpoint(binding.dataSourceId);
-          if (endpoint) {
-            console.log('Fetching live data from API endpoint:', endpoint.name);
-            liveData = await this.fetchApiData(endpoint);
-          }
-          break;
-          
-        case 'database':
-          // Use Observable-based method
-          this.databaseService.getConnections().subscribe(connections => {
-            const connection = connections.find(conn => conn.id === binding.dataSourceId);
-            if (connection) {
-              console.log('Fetching live data from database:', connection.name);
-              this.fetchDatabaseData(connection).then(dbData => {
-                liveData = dbData;
-                if (liveData && liveData.length > 0) {
-                  console.log('Live data fetched successfully:', liveData.length, 'records');
-                  this.processDataInChunks(liveData, binding);
-                } else {
-                  console.warn('No live data fetched for binding');
-                  this.showDataBindingError('No data available from the selected source');
-                }
-              });
-            }
-          });
-          break;
-          
-        case 'file':
-          const files = this.fileUploadService.getUploadHistory();
-          const file = files.find(f => f.fileName === binding.dataSourceId);
-          if (file && file.data) {
-            console.log('Using live data from file:', file.fileName);
-            liveData = file.data;
-          }
-          break;
-          
-        default:
-          console.warn('Unknown data source type:', binding.dataSourceType);
-          this.isDataLoading = false;
-          return;
-      }
 
-      if (liveData && liveData.length > 0) {
-        console.log('Live data fetched successfully:', liveData.length, 'records');
-        
-        // Process data in chunks to prevent UI blocking
-        await this.processDataInChunks(liveData, binding);
-        
-      } else {
-        console.warn('No live data fetched for binding');
-        this.showDataBindingError('No data available from the selected source');
-      }
-      
-    } catch (error) {
-      console.error('Failed to apply live data:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      this.showDataBindingError('Failed to fetch live data: ' + errorMessage);
-    } finally {
-      this.isDataLoading = false;
-    }
-  }
 
-  // Process data in chunks to prevent UI blocking
-  private async processDataInChunks(data: any[], binding: any): Promise<void> {
-    const CHUNK_SIZE = 100; // Process 100 records at a time
-    const totalChunks = Math.ceil(data.length / CHUNK_SIZE);
-    
-    console.log(`Processing ${data.length} records in ${totalChunks} chunks`);
-    
-    for (let i = 0; i < data.length; i += CHUNK_SIZE) {
-      const chunk = data.slice(i, i + CHUNK_SIZE);
-      const chunkIndex = Math.floor(i / CHUNK_SIZE) + 1;
-      
-      console.log(`Processing chunk ${chunkIndex}/${totalChunks}: ${chunk.length} records`);
-      
-      // Process chunk
-      await this.processDataChunk(chunk, binding, chunkIndex, totalChunks);
-      
-      // Small delay to prevent UI blocking
-      await new Promise(resolve => setTimeout(resolve, 10));
-    }
-    
-    // Final update with all processed data
-    await this.finalizeDataBinding(data, binding);
-  }
 
   // Process individual data chunk
   private async processDataChunk(chunk: any[], binding: any, chunkIndex: number, totalChunks: number): Promise<void> {
@@ -4184,30 +3994,6 @@ export class ShellComponent implements OnInit, OnDestroy {
     return sampled.slice(0, maxSize);
   }
   
-  // Progressive data loading (Power BI style)
-  async loadDataProgressively(data: any[], chunkSize: number = 100): Promise<void> {
-    this.isProgressiveLoading = true;
-    this.totalDataChunks = Math.ceil(data.length / chunkSize);
-    this.currentDataChunk = 0;
-    this.loadedDataPercentage = 0;
-    
-    console.log(`Starting progressive loading: ${data.length} records in ${this.totalDataChunks} chunks`);
-    
-    for (let i = 0; i < data.length; i += chunkSize) {
-      const chunk = data.slice(i, i + chunkSize);
-      this.currentDataChunk++;
-      this.loadedDataPercentage = Math.round((this.currentDataChunk / this.totalDataChunks) * 100);
-      
-      // Process chunk
-      await this.processDataChunk(chunk, null, this.currentDataChunk, this.totalDataChunks);
-      
-      // Small delay to show progress
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    
-    this.isProgressiveLoading = false;
-    console.log('Progressive loading completed');
-  }
   
 
   

@@ -59,7 +59,6 @@ import { DashboardManagementComponent } from './dashboard-management/dashboard-m
     DataBindingConfigComponent,
     TemplateLibraryComponent,
     AIAssistantComponent,
-    DataManagementComponent,
     RealTimeDataComponent,
     DatasourcePickerComponent,
     ThemeSwitcherComponent,

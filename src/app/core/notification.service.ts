@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, BehaviorSubject, throwError } from 'rxjs';
 import { map, catchError, tap } from 'rxjs/operators';
+import { ConfigService } from './config.service';
 
 export interface Notification {
   id: number;
@@ -30,14 +31,16 @@ export interface NotificationResponse {
   providedIn: 'root'
 })
 export class NotificationService {
-  private readonly API_BASE_URL = 'http://localhost:3000/api/notifications';
+  private readonly API_BASE_URL: string = '';
   private notificationsSubject = new BehaviorSubject<Notification[]>([]);
   private unreadCountSubject = new BehaviorSubject<number>(0);
   
   public notifications$ = this.notificationsSubject.asObservable();
   public unreadCount$ = this.unreadCountSubject.asObservable();
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private configService: ConfigService) {
+    this.API_BASE_URL = `${this.configService.apiUrl}/notifications`;
+  }
 
   private getHeaders(): HttpHeaders {
     const token = localStorage.getItem('dashboard_builder_token');

@@ -317,9 +317,6 @@ class DatabaseController {
         description: row.description,
         query: row.query,
         connectionId: row.connectionId,
-        connectionName: row.connectionName,
-        databaseType: row.databaseType,
-        databaseName: row.databaseName,
         resultColumns: row.resultColumns ? JSON.parse(row.resultColumns) : [],
         resultRowCount: row.resultRowCount,
         executionTime: row.executionTime,
@@ -391,6 +388,120 @@ class DatabaseController {
     } catch (error) {
       console.error('Error getting executed query by ID from database:', error);
       return null;
+    }
+  }
+
+  /**
+   * Create a new executed query in dashboard_builder database
+   */
+  async createExecutedQuery(req, res) {
+    try {
+      const { name, description, query, connectionId, tags } = req.body;
+      
+      console.log('createExecutedQuery called with data:', req.body);
+      
+      if (!name || !query || !connectionId) {
+        return res.status(400).json({ 
+          success: false,
+          error: 'Name, query, and connectionId are required' 
+        });
+      }
+
+      // Get the MSSQL connection pool for dashboard_builder database
+      const pool = await mssqlConnection.getConnection();
+      
+      // Get connection details for additional info
+      const connectionQuery = `
+        SELECT name as connectionName, type as databaseType, database as databaseName 
+        FROM database_connections 
+        WHERE id = @connectionId
+      `;
+      
+      const connectionResult = await pool.request()
+        .input('connectionId', sql.Int, connectionId)
+        .query(connectionQuery);
+      
+      if (connectionResult.recordset.length === 0) {
+        return res.status(404).json({ 
+          success: false,
+          error: 'Database connection not found' 
+        });
+      }
+      
+      const connection = connectionResult.recordset[0];
+      
+      // Insert new executed query
+      const insertQuery = `
+        INSERT INTO executed_queries (
+          name, description, query, connectionId, connectionName, 
+          databaseType, databaseName, tags, isActive, createdAt, updatedAt, createdBy
+        ) VALUES (
+          @name, @description, @query, @connectionId, @connectionName,
+          @databaseType, @databaseName, @tags, @isActive, @createdAt, @updatedAt, @createdBy
+        )
+      `;
+      
+      const now = new Date();
+      const tagsJson = tags && Array.isArray(tags) ? JSON.stringify(tags) : (tags || '[]');
+      
+      await pool.request()
+        .input('name', sql.VarChar, name)
+        .input('description', sql.VarChar, description || '')
+        .input('query', sql.VarChar, query)
+        .input('connectionId', sql.Int, connectionId)
+        .input('connectionName', sql.VarChar, connection.connectionName)
+        .input('databaseType', sql.VarChar, connection.databaseType)
+        .input('databaseName', sql.VarChar, connection.databaseName)
+        .input('tags', sql.VarChar, tagsJson)
+        .input('isActive', sql.Bit, true)
+        .input('createdAt', sql.DateTime, now)
+        .input('updatedAt', sql.DateTime, now)
+        .input('createdBy', sql.VarChar, req.user?.username || 'system')
+        .query(insertQuery);
+      
+      // Get the created query
+      const selectQuery = `
+        SELECT TOP 1 * FROM executed_queries 
+        WHERE name = @name AND connectionId = @connectionId 
+        ORDER BY createdAt DESC
+      `;
+      
+      const result = await pool.request()
+        .input('name', sql.VarChar, name)
+        .input('connectionId', sql.Int, connectionId)
+        .query(selectQuery);
+      
+      if (result.recordset.length > 0) {
+        const createdQuery = result.recordset[0];
+        
+        // Parse tags if they exist
+        if (createdQuery.tags) {
+          try {
+            createdQuery.tags = JSON.parse(createdQuery.tags);
+          } catch (e) {
+            createdQuery.tags = [];
+          }
+        }
+        
+        res.json({ 
+          success: true, 
+          message: 'Query created successfully',
+          data: createdQuery 
+        });
+      } else {
+        res.status(500).json({ 
+          success: false,
+          error: 'Failed to retrieve created query' 
+        });
+      }
+      
+    } catch (error) {
+      console.error('Error creating executed query:', error);
+      res.status(500).json({ 
+        success: false,
+        error: 'Internal server error',
+        details: error.message 
+      });
     }
   }
 
@@ -898,6 +1009,138 @@ class DatabaseController {
       res.status(500).json({
         success: false,
         error: error.message || 'Connection failed',
+        elapsedMs: Date.now() - started
+      });
+    }
+  }
+
+  /**
+   * Test database connection by connection ID
+   * @param {Object} req - Express request object
+   * @param {Object} res - Express response object
+   */
+  async testConnectionById(req, res) {
+    const started = Date.now();
+    const { connectionId } = req.params;
+
+    try {
+      // Validate connection ID
+      if (!connectionId) {
+        return res.status(400).json({
+          success: false,
+          error: 'Connection ID is required'
+        });
+      }
+
+      // Check if user has permission to access this connection
+      if (req.user && req.user.id) {
+        const hasPermission = await this.checkConnectionPermission(req.user.id, connectionId);
+        if (!hasPermission) {
+          return res.status(403).json({
+            success: false,
+            error: 'Access denied to this connection'
+          });
+        }
+      }
+
+      // Retrieve connection details including decrypted password from our database
+      const connection = await this.getConnectionWithPassword(connectionId);
+      if (!connection) {
+        return res.status(404).json({
+          success: false,
+          error: 'Connection not found'
+        });
+      }
+
+      // Build connection config from stored connection data
+      const connectionConfig = {
+        kind: connection.type,
+        host: connection.host,
+        port: connection.port,
+        user: connection.username,
+        password: connection.password, // Decrypted password from database
+        database: connection.database,
+        ssl: connection.ssl || false
+      };
+
+      console.log('Testing connection by ID:', {
+        connectionId,
+        name: connection.name,
+        type: connection.type,
+        host: connection.host,
+        database: connection.database,
+        timestamp: new Date().toISOString(),
+        ip: req.ip,
+        userId: req.user?.id
+      });
+
+      // Test the connection using the connection manager
+      const isConnected = await connectionManager.testConnection(connectionConfig.kind, connectionConfig);
+      
+      if (isConnected) {
+        // Update last tested timestamp in database
+        try {
+          const DatabaseConnectionRepository = require('../repositories/DatabaseConnectionRepository');
+          const repository = new DatabaseConnectionRepository(mssqlConnection);
+          await repository.update(connectionId, {
+            lastTestedAt: new Date().toISOString(),
+            status: 'active'
+          });
+        } catch (updateError) {
+          console.warn('Failed to update connection test timestamp:', updateError);
+          // Don't fail the request if timestamp update fails
+        }
+
+        return res.json({
+          success: true,
+          message: 'Connection test successful',
+          data: {
+            connectionId: connection.id,
+            name: connection.name,
+            status: 'active',
+            lastTestedAt: new Date().toISOString()
+          },
+          elapsedMs: Date.now() - started
+        });
+      } else {
+        // Update status to failed
+        try {
+          const DatabaseConnectionRepository = require('../repositories/DatabaseConnectionRepository');
+          const repository = new DatabaseConnectionRepository(mssqlConnection);
+          await repository.update(connectionId, {
+            lastTestedAt: new Date().toISOString(),
+            status: 'failed'
+          });
+        } catch (updateError) {
+          console.warn('Failed to update connection test timestamp:', updateError);
+        }
+
+        return res.status(400).json({
+          success: false,
+          error: 'Connection test failed',
+          data: {
+            connectionId: connection.id,
+            name: connection.name,
+            status: 'failed',
+            lastTestedAt: new Date().toISOString()
+          },
+          elapsedMs: Date.now() - started
+        });
+      }
+
+    } catch (error) {
+      console.error('Error testing connection by ID:', {
+        connectionId,
+        error: error.message,
+        stack: error.stack,
+        timestamp: new Date().toISOString(),
+        ip: req.ip,
+        userId: req.user?.id
+      });
+
+      return res.status(500).json({
+        success: false,
+        error: error.message || 'Connection test failed',
         elapsedMs: Date.now() - started
       });
     }

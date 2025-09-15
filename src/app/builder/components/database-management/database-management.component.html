@@ -1,0 +1,593 @@
+<div class="database-management-container">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h4 class="mb-1">Database Management</h4>
+      <p class="text-muted mb-0">Manage database connections for data sources</p>
+    </div>
+    <button class="btn btn-primary" 
+            (click)="showNewConnectionForm()"
+            [disabled]="loading">
+      <i class="fas fa-plus me-2"></i>New Connection
+    </button>
+  </div>
+
+  <!-- Error Alert -->
+  <div class="alert alert-danger" *ngIf="error" role="alert">
+    <i class="fas fa-exclamation-triangle me-2"></i>
+    {{ error }}
+    <button type="button" class="btn-close" (click)="error = null" aria-label="Close"></button>
+  </div>
+
+  <!-- Loading Spinner -->
+  <div class="text-center py-4" *ngIf="loading && !showConnectionForm">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-2 text-muted">Loading database connections...</p>
+  </div>
+
+  <!-- Connection Form -->
+  <div class="connection-form" *ngIf="showConnectionForm">
+    <div class="card border-primary">
+      <div class="card-header bg-primary text-white">
+        <h6 class="mb-0">
+          <i class="fas fa-database me-2"></i>
+          {{ isEditing ? 'Edit Database Connection' : 'New Database Connection' }}
+        </h6>
+      </div>
+      <div class="card-body">
+        <form (ngSubmit)="createDatabaseConnection()" #connectionForm="ngForm">
+          <div class="row">
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Connection Name *</label>
+                <input type="text" 
+                       class="form-control" 
+                       [(ngModel)]="newConnection.name"
+                       name="name"
+                       required
+                       placeholder="My Database">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Description</label>
+                <textarea class="form-control" 
+                          [(ngModel)]="newConnection.description"
+                          name="description"
+                          rows="2"
+                          placeholder="Brief description of this database connection"></textarea>
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Database Type *</label>
+                <select class="form-select" 
+                        [(ngModel)]="newConnection.type"
+                        name="type"
+                        (change)="onDatabaseTypeChange()"
+                        required>
+                  <option *ngFor="let dbType of databaseTypes" [value]="dbType.value">
+                    {{ dbType.label }}
+                  </option>
+                </select>
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Host/Server *</label>
+                <input type="text" 
+                       class="form-control" 
+                       [(ngModel)]="newConnection.host"
+                       name="host"
+                       required
+                       placeholder="localhost">
+              </div>
+            </div>
+            
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Port</label>
+                <input type="number" 
+                       class="form-control" 
+                       [(ngModel)]="newConnection.port"
+                       name="port"
+                       [placeholder]="getDefaultPort(newConnection.type || '')">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Database Name *</label>
+                <input type="text" 
+                       class="form-control" 
+                       [(ngModel)]="newConnection.database"
+                       name="database"
+                       required
+                       placeholder="mydatabase">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Username *</label>
+                <input type="text" 
+                       class="form-control" 
+                       [(ngModel)]="newConnection.username"
+                       name="username"
+                       required
+                       placeholder="username">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Password</label>
+                <input type="password" 
+                       class="form-control" 
+                       [(ngModel)]="newConnection.password"
+                       name="password"
+                       placeholder="password">
+              </div>
+            </div>
+          </div>
+
+          <!-- Advanced Settings -->
+          <div class="mb-4">
+            <h6 class="mb-3">Advanced Settings</h6>
+            <div class="row">
+              <div class="col-md-6">
+                <div class="form-check mb-3">
+                  <input class="form-check-input" 
+                         type="checkbox" 
+                         [(ngModel)]="newConnection.sslEnabled"
+                         name="sslEnabled"
+                         id="enableSSL">
+                  <label class="form-check-label" for="enableSSL">
+                    Enable SSL/TLS
+                  </label>
+                </div>
+                
+                <div class="form-check mb-3">
+                  <input class="form-check-input" 
+                         type="checkbox" 
+                         [(ngModel)]="newConnection.isActive"
+                         name="isActive"
+                         id="isActive">
+                  <label class="form-check-label" for="isActive">
+                    Active Connection
+                  </label>
+                </div>
+              </div>
+              
+              <div class="col-md-6">
+                <div class="mb-3">
+                  <label class="form-label">Custom Connection String</label>
+                  <textarea class="form-control font-monospace" 
+                            [(ngModel)]="newConnection.connectionString"
+                            name="connectionString"
+                            rows="3"
+                            placeholder="Override default connection string"></textarea>
+                  <small class="text-muted">Leave empty to use default connection string</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Connection String Preview -->
+          <div class="mb-4" *ngIf="getConnectionStringPreview()">
+            <h6 class="mb-2">Connection String Preview</h6>
+            <div class="bg-light p-3 rounded">
+              <code class="font-monospace">{{ getConnectionStringPreview() }}</code>
+            </div>
+          </div>
+
+          <!-- Form Actions -->
+          <div class="text-end">
+            <button type="button" class="btn btn-secondary me-2" 
+                    (click)="cancelConnectionForm()"
+                    [disabled]="loading">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary" 
+                    [disabled]="loading || !connectionForm.form.valid">
+              <span *ngIf="loading" class="spinner-border spinner-border-sm me-2" role="status"></span>
+              <i *ngIf="!loading" class="fas fa-save me-2"></i>
+              {{ isEditing ? 'Update Connection' : 'Create Connection' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connections List -->
+  <div class="connections-list" *ngIf="!showConnectionForm">
+    <div class="row" *ngIf="databaseConnections.length > 0">
+      <div class="col-12" *ngFor="let connection of databaseConnections">
+        <div class="card mb-3">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="connection-info flex-grow-1">
+                <div class="d-flex align-items-center mb-2">
+                  <i [class]="getDatabaseTypeIcon(connection.type)" 
+                     class="me-2 text-primary"></i>
+                  <h6 class="mb-0 me-3">{{ connection.name }}</h6>
+                  <span class="badge bg-secondary">
+                    {{ getDatabaseTypeLabel(connection.type) }}
+                  </span>
+                </div>
+                <p class="text-muted mb-2" *ngIf="connection.description">{{ connection.description }}</p>
+                <div class="connection-details">
+                  <small class="text-muted me-3">
+                    <i class="fas fa-server me-1"></i>{{ connection.host }}
+                    <span *ngIf="connection.port">:{{ connection.port }}</span>
+                  </small>
+                  <small class="text-muted me-3">
+                    <i class="fas fa-database me-1"></i>{{ connection.database }}
+                  </small>
+                  <small class="text-muted me-3">
+                    <i class="fas fa-user me-1"></i>{{ connection.username }}
+                  </small>
+                  <span class="badge" 
+                        [ngClass]="connection.sslEnabled ? 'bg-success' : 'bg-secondary'">
+                    {{ connection.sslEnabled ? 'SSL' : 'No SSL' }}
+                  </span>
+                </div>
+                <div class="mt-2" *ngIf="connection.lastTested">
+                  <small [class]="getConnectionStatusClass(connection)">
+                    <i class="fas fa-circle me-1"></i>
+                    {{ getConnectionStatusText(connection) }}
+                  </small>
+                  <small class="text-muted ms-3">
+                    <i class="fas fa-history me-1"></i>
+                    Last tested: {{ connection.lastTested | date:'short' }}
+                  </small>
+                  <span class="badge ms-2" 
+                        [ngClass]="connection.lastSuccess ? 'bg-success' : 'bg-danger'">
+                    {{ connection.successCount || 0 }}/{{ connection.testCount || 0 }} successful
+                  </span>
+                </div>
+                <div class="mt-2" *ngIf="connection.lastError">
+                  <small class="text-danger">
+                    <i class="fas fa-exclamation-triangle me-1"></i>
+                    Error: {{ connection.lastError }}
+                  </small>
+                </div>
+              </div>
+              
+              <div class="connection-actions">
+                <div class="btn-group" role="group">
+                  <button class="btn btn-sm btn-outline-primary" 
+                          (click)="testDatabaseConnection(connection)"
+                          [disabled]="testingConnection || loading"
+                          title="Test Connection">
+                    <span *ngIf="testingConnection" class="spinner-border spinner-border-sm me-1"></span>
+                    <i *ngIf="!testingConnection" class="fas fa-play"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-warning" 
+                          (click)="editConnection(connection)"
+                          [disabled]="loading"
+                          title="Edit Connection">
+                    <i class="fas fa-edit"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-info" 
+                          (click)="viewConnectionDetails(connection)"
+                          [disabled]="loading"
+                          title="View Details">
+                    <i class="fas fa-info-circle"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger" 
+                          (click)="deleteDatabaseConnection(connection.id!)"
+                          [disabled]="loading"
+                          title="Delete Connection">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Empty State -->
+    <div class="empty-state" *ngIf="databaseConnections.length === 0 && !loading">
+      <div class="text-center py-5">
+        <i class="fas fa-database text-muted mb-3" style="font-size: 3rem;"></i>
+        <h5 class="text-muted">No Database Connections</h5>
+        <p class="text-muted">Create a connection to start accessing your database data.</p>
+        <button class="btn btn-primary" (click)="showNewConnectionForm()">
+          <i class="fas fa-plus me-2"></i>Create Your First Connection
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Query Management Popup Modal -->
+  <div class="modal fade show d-block" 
+       *ngIf="showQueryPopup" 
+       tabindex="-1" 
+       role="dialog"
+       [style.background-color]="'rgba(0,0,0,0.5)'">
+    <div class="modal-dialog modal-xl" role="document">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title">
+            <i class="fas fa-database me-2"></i>
+            Query Management - {{ selectedConnection?.name }}
+          </h5>
+          <button type="button" 
+                  class="btn-close btn-close-white" 
+                  (click)="closeQueryPopup()" 
+                  aria-label="Close">
+          </button>
+        </div>
+        
+        <div class="modal-body">
+          <!-- Security Notice -->
+          <div class="alert alert-info" role="alert">
+            <i class="fas fa-shield-alt me-2"></i>
+            <strong>Security Notice:</strong> Only SELECT queries are allowed for security reasons. 
+            INSERT, UPDATE, DELETE, DROP, and other data modification operations are not permitted.
+          </div>
+
+          <!-- Error Alert -->
+          <div class="alert alert-danger" *ngIf="queryError" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            {{ queryError }}
+            <button type="button" class="btn-close" (click)="queryError = null" aria-label="Close"></button>
+          </div>
+
+          <!-- Query Form -->
+          <div class="card mb-4" *ngIf="showQueryForm">
+            <div class="card-header">
+              <h6 class="mb-0">
+                <i class="fas fa-edit me-2"></i>
+                {{ isEditingQuery ? 'Edit Query' : 'New Query' }}
+              </h6>
+            </div>
+            <div class="card-body">
+              <form (ngSubmit)="saveQuery()" #queryForm="ngForm">
+                <div class="row">
+                  <div class="col-md-6">
+                    <div class="mb-3">
+                      <label class="form-label">Query Name *</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [(ngModel)]="newQuery.name"
+                             name="name"
+                             required
+                             placeholder="My Query">
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="mb-3">
+                      <label class="form-label">Description</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [(ngModel)]="newQuery.description"
+                             name="description"
+                             placeholder="Query description">
+                    </div>
+                  </div>
+                </div>
+                
+                <div class="row">
+                  <div class="col-md-12">
+                    <div class="mb-3">
+                      <label class="form-label">Tags</label>
+                      <input type="text" 
+                             class="form-control" 
+                             [ngModel]="getTagsAsString(newQuery.tags)"
+                             (ngModelChange)="newQuery.tags = setTagsFromString($event)"
+                             name="tags"
+                             placeholder="tag1, tag2, tag3">
+                      <small class="form-text text-muted">Enter tags separated by commas</small>
+                    </div>
+                  </div>
+                </div>
+                
+                <div class="mb-3">
+                  <label class="form-label">SQL Query *</label>
+                  <textarea class="form-control" 
+                            [(ngModel)]="newQuery.query"
+                            name="query"
+                            rows="6"
+                            required
+                            placeholder="SELECT * FROM table_name WHERE condition = ?"
+                            (input)="validateQuery($event)"
+                            (keydown)="preventForbiddenInput($event)"
+                            (paste)="handlePaste($event)"></textarea>
+                  <div class="form-text">
+                    <i class="fas fa-info-circle me-1"></i>
+                    Only SELECT queries are allowed for security reasons. Forbidden words will be automatically removed.
+                  </div>
+                  <div class="alert alert-warning mt-2" *ngIf="queryValidationError" role="alert">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    {{ queryValidationError }}
+                  </div>
+                </div>
+                
+                <div class="d-flex justify-content-end gap-2">
+                  <button type="button" 
+                          class="btn btn-secondary" 
+                          (click)="cancelQueryForm()"
+                          [disabled]="queryLoading">
+                    Cancel
+                  </button>
+                  <button type="submit" 
+                          class="btn btn-primary"
+                          [disabled]="!isFormValidForSubmission()">
+                    <span *ngIf="queryLoading" class="spinner-border spinner-border-sm me-2" role="status"></span>
+                    {{ isEditingQuery ? 'Update Query' : 'Save Query' }}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Query List -->
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="mb-0">
+              <i class="fas fa-list me-2"></i>
+              Executed Queries ({{ executedQueries.length }})
+            </h6>
+            <button class="btn btn-primary btn-sm" 
+                    (click)="showNewQueryForm()"
+                    [disabled]="queryLoading">
+              <i class="fas fa-plus me-1"></i>New Query
+            </button>
+          </div>
+
+          <!-- Loading Spinner -->
+          <div class="text-center py-4" *ngIf="queryLoading && !showQueryForm">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2 text-muted">Loading queries...</p>
+          </div>
+
+          <!-- Queries Table -->
+          <div class="table-responsive" *ngIf="!queryLoading || showQueryForm">
+            <table class="table table-hover">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Description</th>
+                  <th>Tags</th>
+                  <th>Execution Count</th>
+                  <th>Last Executed</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let query of executedQueries" [class.table-warning]="!isQueryValid(query.query)">
+                  <td>
+                    <div class="d-flex align-items-center">
+                      <i class="fas fa-star text-warning me-2" *ngIf="query.favorite"></i>
+                      <i class="fas fa-exclamation-triangle text-danger me-2" *ngIf="!isQueryValid(query.query)" title="This query contains forbidden operations"></i>
+                      <strong>{{ query.name }}</strong>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="text-muted" [title]="query.description">
+                      {{ query.description || 'No description' }}
+                    </span>
+                  </td>
+                  <td>
+                    <span *ngFor="let tag of getQueryTags(query.tags)" 
+                              class="badge bg-light text-dark me-1">
+                          {{ tag }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="badge bg-success">{{ query.executionCount || 0 }}</span>
+                  </td>
+                  <td>
+                    <small class="text-muted">
+                      {{ query.lastExecuted ? (query.lastExecuted | date:'short') : 'Never' }}
+                    </small>
+                  </td>
+                  <td>
+                    <div class="btn-group btn-group-sm" role="group">
+                      <button class="btn btn-outline-primary" 
+                              (click)="executeQuery(query)"
+                              
+                              title="Execute Query">
+                        <i class="fas fa-play" *ngIf="!executingQuery"></i>
+                        <span class="spinner-border spinner-border-sm" *ngIf="executingQuery" role="status"></span>
+                      </button>
+                      <button class="btn btn-outline-warning" 
+                              (click)="showEditQueryForm(query)"
+                              title="Edit Query">
+                        <i class="fas fa-edit"></i>
+                      </button>
+                      <button class="btn btn-outline-info" 
+                              (click)="toggleQueryFavorite(query)"
+                              [class.text-warning]="query.favorite"
+                              title="Toggle Favorite">
+                        <i class="fas fa-star"></i>
+                      </button>
+                      <button class="btn btn-outline-danger" 
+                              (click)="deleteQuery(query)"
+                              [disabled]="queryLoading"
+                              title="Delete Query">
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="executedQueries.length === 0 && !queryLoading">
+                  <td colspan="7" class="text-center text-muted py-4">
+                    <i class="fas fa-database fa-2x mb-2 d-block"></i>
+                    No queries found for this connection
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Query Execution Result -->
+          <div class="card mt-4" *ngIf="queryResult">
+            <div class="card-header d-flex justify-content-between align-items-center">
+              <h6 class="mb-0">
+                <i class="fas fa-chart-line me-2"></i>
+                Query Execution Result
+              </h6>
+              <button class="btn btn-sm btn-outline-secondary" (click)="queryResult = null">
+                <i class="fas fa-times"></i>
+              </button>
+            </div>
+            <div class="card-body">
+              <div *ngIf="queryResult.success; else errorResult">
+                <div class="row mb-3">
+                  <div class="col-md-3">
+                    <strong>Rows:</strong> {{ queryResult.rowCount }}
+                  </div>
+                  <div class="col-md-3">
+                    <strong>Execution Time:</strong> {{ queryResult.executionTime }}ms
+                  </div>
+                  <div class="col-md-3">
+                    <strong>Columns:</strong> {{ queryResult.columns?.length || 0 }}
+                  </div>
+                </div>
+                
+                <div class="table-responsive" *ngIf="queryResult.data && queryResult.data.length > 0">
+                  <table class="table table-sm table-striped">
+                    <thead>
+                      <tr>
+                        <th *ngFor="let column of queryResult.columns">{{ column }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let row of queryResult.data.slice(0, 100)">
+                        <td *ngFor="let column of queryResult.columns">
+                          {{ row[column] }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <small class="text-muted" *ngIf="queryResult.data.length > 100">
+                    Showing first 100 rows of {{ queryResult.data.length }} total rows
+                  </small>
+                </div>
+                
+                <div *ngIf="!queryResult.data || queryResult.data.length === 0" class="text-muted">
+                  No data returned
+                </div>
+              </div>
+              
+              <ng-template #errorResult>
+                <div class="alert alert-danger">
+                  <i class="fas fa-exclamation-triangle me-2"></i>
+                  {{ queryResult.error }}
+                </div>
+              </ng-template>
+            </div>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button type="button" 
+                  class="btn btn-secondary" 
+                  (click)="closeQueryPopup()">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

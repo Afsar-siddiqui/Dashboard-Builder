@@ -1,43 +1,65 @@
-<aside class="sidebar" [class.collapsed]="collapsed" [class.mobile-open]="mobileOpen">
+<aside class="sidebar" [class.collapsed]="collapsed" [class.mobile-open]="mobileOpen" role="navigation" aria-label="Main navigation">
   <div class="sidebar-header">
     <div class="logo">
-      <i class="fas fa-chart-line"></i>
+      <i class="fas fa-chart-line" aria-hidden="true"></i>
       <span class="logo-text" *ngIf="!collapsed">Dashboard Builder</span>
     </div>
   </div>
 
-  <nav class="sidebar-nav">
-    <ul class="nav-menu">
-      <li *ngFor="let item of menuItems" class="nav-item" [class.has-children]="item.children">
+  <nav class="sidebar-nav" role="navigation" aria-label="Sidebar navigation">
+    <ul class="nav-menu" role="menubar">
+      <li *ngFor="let item of menuItems; trackBy: trackByMenuItemId" 
+          class="nav-item" 
+          [class.has-children]="item.children"
+          role="none">
         <ng-container *ngIf="hasPermission(item.permissions || [])">
           <a 
             class="nav-link" 
             [class.active]="isMenuItemActive(item)"
+            [class.has-children]="item.children"
+            [attr.aria-expanded]="item.children ? isSubmenuExpanded(item.id) : null"
+            [attr.aria-haspopup]="item.children ? 'true' : null"
+            [attr.aria-current]="isMenuItemActive(item) ? 'page' : null"
             (click)="onMenuItemClick(item)"
             [routerLink]="item.route"
-            [class.has-children]="item.children">
-            <i [class]="item.icon"></i>
+            role="menuitem"
+            [attr.tabindex]="0">
+            <i [class]="item.icon" aria-hidden="true"></i>
             <span class="nav-text" *ngIf="!collapsed">{{ item.label }}</span>
             <i class="fas fa-chevron-down nav-arrow" 
                *ngIf="item.children && !collapsed"
-               [class.rotated]="isSubmenuExpanded(item.id)"></i>
-            <span class="nav-badge" *ngIf="item.badge && !collapsed" [class]="item.badgeClass">{{ item.badge }}</span>
+               [class.rotated]="isSubmenuExpanded(item.id)"
+               aria-hidden="true"></i>
+            <span class="nav-badge" 
+                  *ngIf="item.badge && !collapsed" 
+                  [class]="item.badgeClass"
+                  [attr.aria-label]="'Badge: ' + item.badge">{{ item.badge }}</span>
           </a>
           
           <!-- Submenu -->
           <ul class="submenu" 
               [class.show]="isSubmenuExpanded(item.id)"
-              *ngIf="item.children && !collapsed">
-            <li *ngFor="let child of item.children" class="submenu-item">
+              *ngIf="item.children && !collapsed"
+              role="menu"
+              [attr.aria-label]="item.label + ' submenu'">
+            <li *ngFor="let child of item.children; trackBy: trackByMenuItemId" 
+                class="submenu-item"
+                role="none">
               <ng-container *ngIf="hasPermission(child.permissions || [])">
                 <a 
                   class="submenu-link" 
                   [class.active]="isMenuItemActive(child)"
+                  [attr.aria-current]="isMenuItemActive(child) ? 'page' : null"
                   (click)="onMenuItemClick(child)"
-                  [routerLink]="child.route">
-                  <i [class]="child.icon"></i>
+                  [routerLink]="child.route"
+                  role="menuitem"
+                  [attr.tabindex]="0">
+                  <i [class]="child.icon" aria-hidden="true"></i>
                   <span class="submenu-text">{{ child.label }}</span>
-                  <span class="submenu-badge" *ngIf="child.badge" [class]="child.badgeClass">{{ child.badge }}</span>
+                  <span class="submenu-badge" 
+                        *ngIf="child.badge" 
+                        [class]="child.badgeClass"
+                        [attr.aria-label]="'Badge: ' + child.badge">{{ child.badge }}</span>
                 </a>
               </ng-container>
             </li>
@@ -48,8 +70,8 @@
   </nav>
 
   <div class="sidebar-footer" *ngIf="!collapsed">
-    <div class="user-info">
-      <div class="user-avatar">
+    <div class="user-info" role="button" tabindex="0" aria-label="User profile">
+      <div class="user-avatar" aria-hidden="true">
         <i class="fas fa-user"></i>
       </div>
       <div class="user-details">

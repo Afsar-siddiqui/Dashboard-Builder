@@ -1,0 +1,449 @@
+<div class="api-management-container">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h4 class="mb-1">API Management</h4>
+      <p class="text-muted mb-0">Manage API endpoints for data sources</p>
+    </div>
+    <button class="btn btn-primary" 
+            (click)="showNewEndpointForm()"
+            [disabled]="loading">
+      <i class="fas fa-plus me-2"></i>New Endpoint
+    </button>
+  </div>
+
+  <!-- Error Alert -->
+  <div class="alert alert-danger" *ngIf="error" role="alert">
+    <i class="fas fa-exclamation-triangle me-2"></i>
+    {{ error }}
+    <button type="button" class="btn-close" (click)="error = null" aria-label="Close"></button>
+  </div>
+
+  <!-- Loading Spinner -->
+  <div class="text-center py-4" *ngIf="loading && !showEndpointForm">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-2 text-muted">Loading API endpoints...</p>
+  </div>
+
+  <!-- Endpoint Form -->
+  <div class="endpoint-form" *ngIf="showEndpointForm">
+    <div class="card border-primary">
+      <div class="card-header bg-primary text-white">
+        <h6 class="mb-0">
+          <i class="fas fa-globe me-2"></i>
+          {{ isEditing ? 'Edit API Endpoint' : 'New API Endpoint' }}
+        </h6>
+      </div>
+      <div class="card-body">
+        <form (ngSubmit)="createApiEndpoint()" #endpointForm="ngForm">
+          <div class="row">
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Endpoint Name *</label>
+                <input type="text" 
+                       class="form-control" 
+                       [(ngModel)]="newEndpoint.name"
+                       name="name"
+                       required
+                       placeholder="My API">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Description</label>
+                <textarea class="form-control" 
+                          [(ngModel)]="newEndpoint.description"
+                          name="description"
+                          rows="2"
+                          placeholder="Brief description of this API endpoint"></textarea>
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">URL *</label>
+                <input type="url" 
+                       class="form-control" 
+                       [(ngModel)]="newEndpoint.url"
+                       name="url"
+                       required
+                       placeholder="https://api.example.com/data">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">HTTP Method *</label>
+                <select class="form-select" 
+                        [(ngModel)]="newEndpoint.method"
+                        name="method"
+                        required>
+                  <option value="GET">GET</option>
+                  <option value="POST">POST</option>
+                  <option value="PUT">PUT</option>
+                  <option value="DELETE">DELETE</option>
+                  <option value="PATCH">PATCH</option>
+                </select>
+              </div>
+            </div>
+            
+            <div class="col-md-6">
+              <div class="mb-3">
+                <label class="form-label">Timeout (ms)</label>
+                <input type="number" 
+                       class="form-control" 
+                       [(ngModel)]="newEndpoint.timeout"
+                       name="timeout"
+                       placeholder="30000">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Retry Count</label>
+                <input type="number" 
+                       class="form-control" 
+                       [(ngModel)]="newEndpoint.retryCount"
+                       name="retryCount"
+                       placeholder="3">
+              </div>
+              
+              <div class="mb-3">
+                <label class="form-label">Rate Limit (req/min)</label>
+                <input type="number" 
+                       class="form-control" 
+                       [(ngModel)]="newEndpoint.rateLimit"
+                       name="rateLimit"
+                       placeholder="60">
+              </div>
+
+              <div class="form-check mb-3">
+                <input class="form-check-input" 
+                       type="checkbox" 
+                       [(ngModel)]="newEndpoint.cacheEnabled"
+                       name="cacheEnabled"
+                       id="enableCache">
+                <label class="form-check-label" for="enableCache">
+                  Enable caching
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Request Body Section -->
+          <div class="mb-4" *ngIf="methodSupportsBody(newEndpoint.method || '')">
+            <h6 class="mb-3">Request Body</h6>
+            <div class="mb-3">
+              <div class="btn-group btn-group-sm" role="group">
+                <input type="radio" class="btn-check" name="bodyType" 
+                       id="bodyTypeJson" value="json" 
+                       [(ngModel)]="newEndpoint.bodyType">
+                <label class="btn btn-outline-primary" for="bodyTypeJson">JSON</label>
+                
+                <input type="radio" class="btn-check" name="bodyType" 
+                       id="bodyTypeForm" value="form" 
+                       [(ngModel)]="newEndpoint.bodyType">
+                <label class="btn btn-outline-primary" for="bodyTypeForm">Form Data</label>
+                
+                <input type="radio" class="btn-check" name="bodyType" 
+                       id="bodyTypeRaw" value="raw" 
+                       [(ngModel)]="newEndpoint.bodyType">
+                <label class="btn btn-outline-primary" for="bodyTypeRaw">Raw Text</label>
+              </div>
+            </div>
+            
+            <!-- JSON Body -->
+            <div *ngIf="newEndpoint.bodyType === 'json'">
+              <textarea class="form-control font-monospace" 
+                        [(ngModel)]="newEndpoint.bodyContent"
+                        name="bodyContent"
+                        rows="6"
+                        placeholder='{ "key": "value", "number": 123 }'
+                        [class.is-invalid]="!isValidJson(newEndpoint.bodyContent || '')"></textarea>
+              <small class="text-muted">Enter valid JSON data</small>
+              <div class="invalid-feedback" *ngIf="!isValidJson(newEndpoint.bodyContent || '')">
+                Invalid JSON format
+              </div>
+            </div>
+            
+            <!-- Form Data Body -->
+            <div *ngIf="newEndpoint.bodyType === 'form'">
+              <div class="form-data-builder">
+                <div class="row g-2 mb-2" *ngFor="let param of getFormDataParams(); let i = index">
+                  <div class="col-5">
+                    <input type="text" class="form-control form-control-sm" 
+                           [(ngModel)]="param.key" 
+                           placeholder="Key">
+                  </div>
+                  <div class="col-6">
+                    <input type="text" class="form-control form-control-sm" 
+                           [(ngModel)]="param.value" 
+                           placeholder="Value">
+                  </div>
+                  <div class="col-1">
+                    <button type="button" class="btn btn-sm btn-outline-danger" 
+                            (click)="removeFormDataParam(i)">
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" 
+                        (click)="addFormDataParam()">
+                  <i class="fas fa-plus me-1"></i>Add Parameter
+                </button>
+              </div>
+            </div>
+            
+            <!-- Raw Text Body -->
+            <div *ngIf="newEndpoint.bodyType === 'raw'">
+              <textarea class="form-control font-monospace" 
+                        [(ngModel)]="newEndpoint.bodyContent"
+                        name="bodyContent"
+                        rows="6"
+                        placeholder="Enter raw text data"></textarea>
+              <small class="text-muted">Enter raw text or XML data</small>
+            </div>
+          </div>
+
+          <!-- Authentication Section -->
+          <div class="mb-4">
+            <h6 class="mb-3">Authentication</h6>
+            <div class="mb-3">
+              <select class="form-select" [(ngModel)]="authentication.type" name="authType">
+                <option value="none">No Authentication</option>
+                <option value="apiKey">API Key</option>
+                <option value="bearer">Bearer Token</option>
+                <option value="basic">Basic Auth</option>
+                <option value="oauth2">OAuth 2.0</option>
+              </select>
+            </div>
+
+            <!-- API Key Authentication -->
+            <div class="mb-3" *ngIf="authentication.type === 'apiKey'">
+              <div class="row">
+                <div class="col-md-6">
+                  <label class="form-label">API Key</label>
+                  <input type="password" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.apiKey"
+                         name="apiKey"
+                         placeholder="Enter API key">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Header Name</label>
+                  <input type="text" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.apiKeyHeader"
+                         name="apiKeyHeader"
+                         placeholder="X-API-Key">
+                </div>
+              </div>
+            </div>
+
+            <!-- Bearer Token Authentication -->
+            <div class="mb-3" *ngIf="authentication.type === 'bearer'">
+              <label class="form-label">Bearer Token</label>
+              <input type="password" 
+                     class="form-control" 
+                     [(ngModel)]="authentication.bearerToken"
+                     name="bearerToken"
+                     placeholder="Enter bearer token">
+            </div>
+
+            <!-- Basic Authentication -->
+            <div class="mb-3" *ngIf="authentication.type === 'basic'">
+              <div class="row">
+                <div class="col-md-6">
+                  <label class="form-label">Username</label>
+                  <input type="text" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.username"
+                         name="username"
+                         placeholder="Enter username">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Password</label>
+                  <input type="password" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.password"
+                         name="password"
+                         placeholder="Enter password">
+                </div>
+              </div>
+            </div>
+
+            <!-- OAuth 2.0 Authentication -->
+            <div class="mb-3" *ngIf="authentication.type === 'oauth2'">
+              <div class="row">
+                <div class="col-md-6">
+                  <label class="form-label">Client ID</label>
+                  <input type="text" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.oauth2Config.clientId"
+                         name="clientId"
+                         placeholder="Enter client ID">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Client Secret</label>
+                  <input type="password" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.oauth2Config.clientSecret"
+                         name="clientSecret"
+                         placeholder="Enter client secret">
+                </div>
+              </div>
+              <div class="row mt-2">
+                <div class="col-md-6">
+                  <label class="form-label">Authorization URL</label>
+                  <input type="url" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.oauth2Config.authorizationUrl"
+                         name="authorizationUrl"
+                         placeholder="https://auth.example.com/oauth/authorize">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Token URL</label>
+                  <input type="url" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.oauth2Config.tokenUrl"
+                         name="tokenUrl"
+                         placeholder="https://auth.example.com/oauth/token">
+                </div>
+              </div>
+              <div class="row mt-2">
+                <div class="col-md-6">
+                  <label class="form-label">Redirect URI</label>
+                  <input type="url" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.oauth2Config.redirectUri"
+                         name="redirectUri"
+                         placeholder="https://yourapp.com/callback">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Scope</label>
+                  <input type="text" 
+                         class="form-control" 
+                         [(ngModel)]="authentication.oauth2Config.scope"
+                         name="scope"
+                         placeholder="read write">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Form Actions -->
+          <div class="text-end">
+            <button type="button" class="btn btn-secondary me-2" 
+                    (click)="cancelEndpointForm()"
+                    [disabled]="loading">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary" 
+                    [disabled]="loading || !endpointForm.form.valid">
+              <span *ngIf="loading" class="spinner-border spinner-border-sm me-2" role="status"></span>
+              <i *ngIf="!loading" class="fas fa-save me-2"></i>
+              {{ isEditing ? 'Update Endpoint' : 'Create Endpoint' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Endpoints List -->
+  <div class="endpoints-list" *ngIf="!showEndpointForm">
+    <div class="row" *ngIf="apiEndpoints.length > 0">
+      <div class="col-12" *ngFor="let endpoint of apiEndpoints">
+        <div class="card mb-3">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="endpoint-info flex-grow-1">
+                <div class="d-flex align-items-center mb-2">
+                  <i class="fas fa-globe me-2 text-primary"></i>
+                  <h6 class="mb-0 me-3">{{ endpoint.name }}</h6>
+                  <span class="badge" 
+                        [ngClass]="'bg-' + getApiMethodColor(endpoint.method)">
+                    {{ endpoint.method }}
+                  </span>
+                </div>
+                <p class="text-muted mb-2" *ngIf="endpoint.description">{{ endpoint.description }}</p>
+                <small class="text-muted">
+                  <i class="fas fa-link me-1"></i>{{ endpoint.url }}
+                </small>
+                <div class="mt-2">
+                  <small class="text-muted me-3">
+                    <i class="fas fa-clock me-1"></i>Timeout: {{ endpoint.timeout }}ms
+                  </small>
+                  <small class="text-muted me-3">
+                    <i class="fas fa-redo me-1"></i>Retries: {{ endpoint.retryCount }}
+                  </small>
+                  <small class="text-muted me-3">
+                    <i class="fas fa-tachometer-alt me-1"></i>Rate: {{ endpoint.rateLimit }}/min
+                  </small>
+                  <span class="badge" 
+                        [ngClass]="getAuthBadgeClass(endpoint.authType || 'none')">
+                    {{ getAuthDisplayName(endpoint.authType || 'none') }}
+                  </span>
+                </div>
+                <div class="mt-2" *ngIf="endpoint.lastTested">
+                  <small class="text-muted">
+                    <i class="fas fa-history me-1"></i>
+                    Last tested: {{ endpoint.lastTested | date:'short' }}
+                  </small>
+                  <span class="badge ms-2" 
+                        [ngClass]="endpoint.lastSuccess ? 'bg-success' : 'bg-danger'">
+                    {{ endpoint.successCount || 0 }}/{{ endpoint.testCount || 0 }} successful
+                  </span>
+                </div>
+              </div>
+              
+              <div class="endpoint-actions">
+                <div class="btn-group" role="group">
+                  <button class="btn btn-sm btn-outline-primary" 
+                          (click)="testApiEndpoint(endpoint)"
+                          [disabled]="loading"
+                          title="Test Endpoint">
+                    <i class="fas fa-play"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-warning" 
+                          (click)="editEndpoint(endpoint)"
+                          [disabled]="loading"
+                          title="Edit Endpoint">
+                    <i class="fas fa-edit"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-info" 
+                          *ngIf="endpoint.authType === 'oauth2'"
+                          (click)="generateOAuthUrl(endpoint)"
+                          [disabled]="loading"
+                          title="Generate OAuth URL">
+                    <i class="fas fa-key"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-secondary" 
+                          *ngIf="endpoint.authType === 'oauth2'"
+                          (click)="refreshOAuthToken(endpoint)"
+                          [disabled]="loading"
+                          title="Refresh Token">
+                    <i class="fas fa-sync-alt"></i>
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger" 
+                          (click)="deleteApiEndpoint(endpoint.id!)"
+                          [disabled]="loading"
+                          title="Delete Endpoint">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Empty State -->
+    <div class="empty-state" *ngIf="apiEndpoints.length === 0 && !loading">
+      <div class="text-center py-5">
+        <i class="fas fa-globe text-muted mb-3" style="font-size: 3rem;"></i>
+        <h5 class="text-muted">No API Endpoints</h5>
+        <p class="text-muted">Create an endpoint to start making API calls.</p>
+        <button class="btn btn-primary" (click)="showNewEndpointForm()">
+          <i class="fas fa-plus me-2"></i>Create Your First Endpoint
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

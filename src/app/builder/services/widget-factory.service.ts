@@ -688,9 +688,6 @@ export class WidgetFactoryService {
          return [
            { value: 85, max: 100, label: 'Project Alpha', description: 'Backend API Development - 85% Complete' },
            { value: 65, max: 100, label: 'Project Beta', description: 'Frontend UI Implementation - 65% Complete' },
-           { value: 40, max: 100, label: 'Project Gamma', description: 'Database Migration - 40% Complete' },
-           { value: 95, max: 100, label: 'Project Delta', description: 'Testing & QA - 95% Complete' },
-           { value: 20, max: 100, label: 'Project Epsilon', description: 'Documentation - 20% Complete' }
          ];
        default:
          return [];
@@ -997,9 +994,93 @@ export class WidgetFactoryService {
           showDescription: true,
           linkType: 'external'
         };
+      case 'heatmap':
+        return {
+          showAxisLabels: true,
+          xAxisLabel: 'X Axis',
+          yAxisLabel: 'Y Axis',
+          colorScheme: 'viridis',
+          showValues: true,
+          showTooltip: true,
+          cellSize: 20,
+          borderRadius: 4,
+          backgroundColor: '#ffffff'
+        };
+      case 'gauge':
+        return {
+          title: 'Gauge',
+          subtitle: '',
+          min: 0,
+          max: 100,
+          threshold: {
+            warning: 70,
+            critical: 90
+          },
+          colors: {
+            normal: '#28a745',
+            warning: '#ffc107',
+            critical: '#dc3545'
+          },
+          showValue: true,
+          showThreshold: true,
+          gaugeStyle: 'default',
+          backgroundColor: '#ffffff',
+          borderColor: '#e9ecef',
+          borderRadius: 8
+        };
+      case 'filter':
+        return {
+          title: 'Filter',
+          filterType: 'dropdown',
+          placeholder: 'Select options...',
+          multiple: false,
+          showCounts: true,
+          defaultValue: '',
+          options: [],
+        };
+      case 'progress':
+        return {
+          title: 'Progress Bars',
+          progressType: 'bar',
+          progressStyle: 'default',
+          progressColor: '#007bff',
+          progressBackgroundColor: '#e9ecef',
+          progressBorderRadius: 8,
+          valueField: '',
+          maxValueField: '',
+          labelField: '',
+          showValue: true,
+          showPercentage: true,
+          showLabel: true,
+          showDescription: true,
+          colorScheme: 'auto',
+          customColor: '#007bff',
+          threshold: {
+            warning: 70,
+            critical: 90
+          },
+          colors: {
+            normal: '#28a745',
+            warning: '#ffc107',
+            critical: '#dc3545'
+          },
+          height: 20,
+          borderRadius: 4,
+          backgroundColor: '#ffffff',
+          textColor: '#333333',
+          descriptionField: ''
+        };
       default:
         return {};
     }
   }
 
 } 
+
+
+
+
+
+
+
+
